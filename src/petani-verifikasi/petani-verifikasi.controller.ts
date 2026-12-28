@@ -4,6 +4,7 @@ import {
   Get,
   Post,
   Patch,
+  Delete,
   Body,
   Param,
   Req,
@@ -22,6 +23,7 @@ import { randomUUID } from 'node:crypto';
 import { PetaniVerifikasiService } from './petani-verifikasi.service.js';
 import { CreatePetaniVerifikasiDto } from './dto/create-petani-verifikasi.dto.js';
 import { VerifikasiPetaniDto } from './dto/verifikasi-petani.dto.js';
+import { UpdatePetaniVerifikasiDto } from './dto/update-petani-verifikasi.dto.js';
 
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import { RolesGuard } from '../auth/guards/roles.guard.js';
@@ -170,5 +172,27 @@ return this.petaniVerifikasiService.create(req.user.sub, data, {
       'ditolak',
       data.catatan,
     );
+  }
+
+  @Patch(':id')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin', 'super_admin')
+  updateByAdmin(
+    @Param('id') id: string,
+    @Req() req: any,
+    @Body() data: UpdatePetaniVerifikasiDto,
+  ) {
+    return this.petaniVerifikasiService.updateByAdmin(
+      id,
+      String(req.user.sub),
+      data,
+    );
+  }
+
+  @Delete(':id')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin', 'super_admin')
+  removeByAdmin(@Param('id') id: string) {
+    return this.petaniVerifikasiService.removeByAdmin(id);
   }
 }

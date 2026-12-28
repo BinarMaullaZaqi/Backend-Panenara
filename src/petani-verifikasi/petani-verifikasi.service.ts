@@ -12,6 +12,7 @@ import { PetaniVerifikasi } from '../database/entities/petani-verifikasi.entity.
 import { Users } from '../database/entities/users.entity.js';
 
 import { CreatePetaniVerifikasiDto } from './dto/create-petani-verifikasi.dto.js';
+import type { UpdatePetaniVerifikasiDto } from './dto/update-petani-verifikasi.dto.js';
 
 @Injectable()
 export class PetaniVerifikasiService {
@@ -177,6 +178,101 @@ async create(
           nama: petani.nama,
           status_verifikasi: petani.status_verifikasi,
         },
+      };
+    });
+  }
+
+  // Admin mengedit pengajuan verifikasi (termasuk yang sudah diverifikasi / ditolak)
+  async updateByAdmin(
+    id: string,
+    adminId: string,
+    data: UpdatePetaniVerifikasiDto,
+  ) {
+    if (!/^\d+$/.test(id)) {
+      throw new BadRequestException('ID pengajuan tidak valid');
+    }
+
+    return this.dataSource.transaction(async (manager) => {
+      const pengajuan = await manager.findOne(PetaniVerifikasi, {
+        where: { id },
+        lock: { mode: 'pessimistic_write' },
+      });
+
+      if (!pengajuan) {
+        throw new NotFoundException('Pengajuan verifikasi tidak ditemukan');
+      }
+
+      const petani = await manager.findOne(Users, {
+        where: { id: pengajuan.user_id },
+      });
+
+      if (!petani) {
+        throw new NotFoundException('Akun petani tidak ditemukan');
+      }
+
+      if (data.alamat !== undefined) {
+        pengajuan.alamat = data.alamat.trim();
+      }
+
+      if (data.catatan !== undefined) {
+        pengajuan.catatan = data.catatan?.trim() || null;
+      }
+
+      if (data.status !== undefined) {
+        pengajuan.status = data.status;
+        petani.status_verifikasi = data.status;
+        if (data.status === 'menunggu') {
+          pengajuan.verifikasi_by = null;
+          pengajuan.verifikasi_at = null;
+        } else {
+          pengajuan.verifikasi_by = adminId;
+          pengajuan.verifikasi_at = new Date();
+        }
+        await manager.save(Users, petani);
+      }
+
+      const updated = await manager.save(PetaniVerifikasi, pengajuan);
+
+      return {
+        message: 'Data verifikasi petani berhasil diperbarui',
+        pengajuan: updated,
+        petani: {
+          id: petani.id,
+          nama: petani.nama,
+          status_verifikasi: petani.status_verifikasi,
+        },
+      };
+    });
+  }
+
+  // Admin menghapus data pengajuan verifikasi dan mereset status user
+  async removeByAdmin(id: string) {
+    if (!/^\d+$/.test(id)) {
+      throw new BadRequestException('ID pengajuan tidak valid');
+    }
+
+    return this.dataSource.transaction(async (manager) => {
+      const pengajuan = await manager.findOne(PetaniVerifikasi, {
+        where: { id },
+      });
+
+      if (!pengajuan) {
+        throw new NotFoundException('Pengajuan verifikasi tidak ditemukan');
+      }
+
+      await manager.delete(PetaniVerifikasi, { id });
+
+      const petani = await manager.findOne(Users, {
+        where: { id: pengajuan.user_id },
+      });
+      if (petani) {
+        petani.status_verifikasi = 'belum_verifikasi';
+        await manager.save(Users, petani);
+      }
+
+      return {
+        message: 'Data verifikasi petani berhasil dihapus',
+        deleted_id: id,
       };
     });
   }

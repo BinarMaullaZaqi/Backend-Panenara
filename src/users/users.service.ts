@@ -21,6 +21,8 @@ export class UsersService {
         no_hp: true,
         role: true,
         status: true,
+        status_verifikasi: true,
+        provider: true,
         credit_score: true,
         rating_avg: true,
         rating_count: true,

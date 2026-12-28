@@ -36,9 +36,31 @@ export class Users {
   @Column({
     type: 'varchar',
     length: 255,
+    nullable: true,
     select: false,
   })
-  password_hash: string;
+  password_hash: string | null;
+
+  @Column({
+    type: 'varchar',
+    length: 255,
+    nullable: true,
+    unique: true,
+  })
+  google_id: string | null;
+
+  @Column({
+    type: 'text',
+    nullable: true,
+  })
+  foto_profil: string | null;
+
+  @Column({
+    type: 'varchar',
+    length: 20,
+    default: 'local',
+  })
+  provider: string;
 
   @Column({
     type: 'varchar',
