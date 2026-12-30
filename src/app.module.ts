@@ -14,6 +14,7 @@ import { Admin } from './database/entities/admin.entity.js';
 import { SuperAdmin } from './database/entities/super-admin.entity.js';
 import { PetaniVerifikasi } from './database/entities/petani-verifikasi.entity.js';
 import { AuthModule } from './auth/auth.module.js';
+import { AiModule } from './ai/ai.module.js';
 
 @Module({
   imports: [
@@ -51,6 +52,7 @@ import { AuthModule } from './auth/auth.module.js';
     SuperAdminModule,
     PetaniVerifikasiModule,
     AuthModule,
+    AiModule,
   ],
 })
 export class AppModule {}

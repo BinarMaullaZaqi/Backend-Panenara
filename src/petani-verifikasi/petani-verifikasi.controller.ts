@@ -67,7 +67,7 @@ export class PetaniVerifikasiController {
 
   @Post()
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('petani')
+  @Roles('guest', 'petani')
   @UseInterceptors(
     FileFieldsInterceptor(
       [
@@ -100,8 +100,20 @@ export class PetaniVerifikasiController {
         },
         fileFilter: (req, file, callback) => {
           const allowed = allowedMimeTypes[file.fieldname];
+          const ext = extname(file.originalname).toLowerCase();
+          const extMimeMap: Record<string, string> = {
+            '.jpg': 'image/jpeg',
+            '.jpeg': 'image/jpeg',
+            '.png': 'image/png',
+            '.webp': 'image/webp',
+            '.pdf': 'application/pdf',
+          };
+          const effectiveMime =
+            file.mimetype === 'application/octet-stream' && extMimeMap[ext]
+              ? extMimeMap[ext]
+              : file.mimetype;
 
-          if (!allowed || !allowed.includes(file.mimetype)) {
+          if (!allowed || !allowed.includes(effectiveMime)) {
             return callback(
               new BadRequestException(
                 `Format file ${file.fieldname} tidak diizinkan`,

@@ -79,9 +79,9 @@ async create(
       where: { id: userId },
     });
 
-    if (!petani || petani.role !== 'petani') {
+    if (!petani || (petani.role !== 'guest' && petani.role !== 'petani')) {
       throw new BadRequestException(
-        'Akun petani tidak ditemukan',
+        'Akun ini tidak dapat mengajukan verifikasi petani',
       );
     }
 
@@ -94,15 +94,33 @@ async create(
       );
     }
 
-    const pengajuan = manager.create(PetaniVerifikasi, {
-      user_id: userId,
-      alamat: data.alamat,
-      ktp_file_path: files.ktp_file_path,
-      selfie_file_path: files.selfie_file_path,
-      lahan_file_path: files.lahan_file_path,
-      npwp_file_path: files.npwp_file_path,
-      status: 'menunggu',
+    const existing = await manager.findOne(PetaniVerifikasi, {
+      where: { user_id: userId },
     });
+
+    let pengajuan: PetaniVerifikasi;
+    if (existing) {
+      existing.alamat = data.alamat;
+      existing.ktp_file_path = files.ktp_file_path;
+      existing.selfie_file_path = files.selfie_file_path;
+      existing.lahan_file_path = files.lahan_file_path;
+      existing.npwp_file_path = files.npwp_file_path;
+      existing.status = 'menunggu';
+      existing.verifikasi_by = null;
+      existing.verifikasi_at = null;
+      existing.catatan = null;
+      pengajuan = existing;
+    } else {
+      pengajuan = manager.create(PetaniVerifikasi, {
+        user_id: userId,
+        alamat: data.alamat,
+        ktp_file_path: files.ktp_file_path,
+        selfie_file_path: files.selfie_file_path,
+        lahan_file_path: files.lahan_file_path,
+        npwp_file_path: files.npwp_file_path,
+        status: 'menunggu',
+      });
+    }
 
     petani.status_verifikasi = 'menunggu';
 
@@ -151,9 +169,9 @@ async create(
         );
       }
 
-      if (petani.role !== 'petani') {
+      if (petani.role !== 'guest' && petani.role !== 'petani') {
         throw new BadRequestException(
-          'Akun ini bukan akun petani',
+          'Akun ini tidak memenuhi syarat verifikasi petani',
         );
       }
 
@@ -163,6 +181,10 @@ async create(
       pengajuan.catatan = catatan ?? null;
 
       petani.status_verifikasi = status;
+      // Hanya promosikan guest -> petani setelah admin menyetujui verifikasi
+      if (status === 'terverifikasi') {
+        petani.role = 'petani';
+      }
 
       await manager.save(PetaniVerifikasi, pengajuan);
       await manager.save(Users, petani);
@@ -176,6 +198,7 @@ async create(
         petani: {
           id: petani.id,
           nama: petani.nama,
+          role: petani.role,
           status_verifikasi: petani.status_verifikasi,
         },
       };
