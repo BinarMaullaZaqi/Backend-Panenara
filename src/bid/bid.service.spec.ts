@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import type { DataSource, Repository } from 'typeorm';
 
+import { BidEventsService } from './bid-events.service.js';
 import { BidService } from './bid.service.js';
 import type { Bid } from '../database/entities/bid.entity.js';
 import type { Users } from '../database/entities/users.entity.js';
@@ -33,6 +34,7 @@ describe('BidService', () => {
   let dataSource: {
     transaction: ReturnType<typeof vi.fn>;
   };
+  let bidEvents: BidEventsService;
   let service: BidService;
 
   beforeEach(() => {
@@ -67,10 +69,12 @@ describe('BidService', () => {
       ),
     };
 
+    bidEvents = new BidEventsService();
     service = new BidService(
       bidRepo as unknown as Repository<Bid>,
       usersRepo as unknown as Repository<Users>,
       dataSource as unknown as DataSource,
+      bidEvents,
     );
   });
 
@@ -157,7 +161,15 @@ describe('BidService', () => {
       service.placeBid('2', { lelang_id: '10', nominal: 75000 }),
     ).rejects.toThrow(BadRequestException);
 
+    const emitSpy = vi.spyOn(bidEvents, 'emitBidUpdated');
     const res = await service.placeBid('2', { lelang_id: '10', nominal: 80000 });
     expect(res.highest_bid_now).toBe(80000);
+    expect(emitSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        lelang_id: '10',
+        bidder_id: '2',
+        highest_bid_now: 80000,
+      }),
+    );
   });
 });
