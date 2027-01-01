@@ -2,7 +2,7 @@
 import { Controller, Get } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 
-@Controller('api/health')
+@Controller('health')
 export class HealthController {
   constructor(
     private readonly dataSource: DataSource,

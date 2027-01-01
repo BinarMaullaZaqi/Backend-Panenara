@@ -244,10 +244,22 @@ async create(
       if (data.status !== undefined) {
         pengajuan.status = data.status;
         petani.status_verifikasi = data.status;
-        if (data.status === 'menunggu') {
+        if (data.status === 'terverifikasi') {
+          if (petani.role === 'guest') {
+            petani.role = 'petani';
+          }
+          pengajuan.verifikasi_by = adminId;
+          pengajuan.verifikasi_at = new Date();
+        } else if (data.status === 'menunggu') {
+          if (petani.role === 'petani') {
+            petani.role = 'guest';
+          }
           pengajuan.verifikasi_by = null;
           pengajuan.verifikasi_at = null;
         } else {
+          if (petani.role === 'petani') {
+            petani.role = 'guest';
+          }
           pengajuan.verifikasi_by = adminId;
           pengajuan.verifikasi_at = new Date();
         }
@@ -290,6 +302,9 @@ async create(
       });
       if (petani) {
         petani.status_verifikasi = 'belum_verifikasi';
+        if (petani.role === 'petani') {
+          petani.role = 'guest';
+        }
         await manager.save(Users, petani);
       }
 

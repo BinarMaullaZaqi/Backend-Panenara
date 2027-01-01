@@ -13,8 +13,12 @@ import { Users } from './database/entities/users.entity.js';
 import { Admin } from './database/entities/admin.entity.js';
 import { SuperAdmin } from './database/entities/super-admin.entity.js';
 import { PetaniVerifikasi } from './database/entities/petani-verifikasi.entity.js';
+import { Lelang } from './database/entities/lelang.entity.js';
+import { Bid } from './database/entities/bid.entity.js';
 import { AuthModule } from './auth/auth.module.js';
 import { AiModule } from './ai/ai.module.js';
+import { LelangModule } from './lelang/lelang.module.js';
+import { BidModule } from './bid/bid.module.js';
 
 @Module({
   imports: [
@@ -38,6 +42,8 @@ import { AiModule } from './ai/ai.module.js';
           Admin,
           SuperAdmin,
           PetaniVerifikasi,
+          Lelang,
+          Bid,
         ],
 
         autoLoadEntities: true,
@@ -53,6 +59,8 @@ import { AiModule } from './ai/ai.module.js';
     PetaniVerifikasiModule,
     AuthModule,
     AiModule,
+    LelangModule,
+    BidModule,
   ],
 })
 export class AppModule {}

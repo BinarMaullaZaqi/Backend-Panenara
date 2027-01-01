@@ -62,6 +62,7 @@ export interface FruitClassificationResponse {
   grade: string;
   confidence: number;
   price_multiplier: number;
+  predicted_price?: number | null;
   raw_label?: string;
   good_probability?: number;
   bad_probability?: number;
