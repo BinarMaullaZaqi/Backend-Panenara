@@ -8,13 +8,27 @@ import { UsersModule } from './users/users.module.js';
 import { AdminModule } from './admin/admin.module.js';
 import { SuperAdminModule } from './super-admin/super-admin.module.js';
 import { PetaniVerifikasiModule } from './petani-verifikasi/petani-verifikasi.module.js';
+import { PembeliVerifikasiModule } from './pembeli-verifikasi/pembeli-verifikasi.module.js';
 
 import { Users } from './database/entities/users.entity.js';
 import { Admin } from './database/entities/admin.entity.js';
 import { SuperAdmin } from './database/entities/super-admin.entity.js';
 import { PetaniVerifikasi } from './database/entities/petani-verifikasi.entity.js';
+import { PembeliVerifikasi } from './database/entities/pembeli-verifikasi.entity.js';
+import { Lelang } from './database/entities/lelang.entity.js';
+import { Bid } from './database/entities/bid.entity.js';
+import { LotDraft } from './database/entities/lot-draft.entity.js';
+import { Investasi } from './database/entities/investasi.entity.js';
+import { RabItem } from './database/entities/rab-item.entity.js';
+import { AgentLog } from './database/entities/agent-log.entity.js';
+import { RekberTransaksi } from './database/entities/rekber-transaksi.entity.js';
 import { AuthModule } from './auth/auth.module.js';
 import { AiModule } from './ai/ai.module.js';
+import { LelangModule } from './lelang/lelang.module.js';
+import { BidModule } from './bid/bid.module.js';
+import { InvestasiModule } from './investasi/investasi.module.js';
+import { AgentModule } from './agent/agent.module.js';
+import { RekberModule } from './rekber/rekber.module.js';
 
 @Module({
   imports: [
@@ -38,6 +52,14 @@ import { AiModule } from './ai/ai.module.js';
           Admin,
           SuperAdmin,
           PetaniVerifikasi,
+          PembeliVerifikasi,
+          Lelang,
+          Bid,
+          LotDraft,
+          Investasi,
+          RabItem,
+          AgentLog,
+          RekberTransaksi,
         ],
 
         autoLoadEntities: true,
@@ -51,8 +73,14 @@ import { AiModule } from './ai/ai.module.js';
     AdminModule,
     SuperAdminModule,
     PetaniVerifikasiModule,
+    PembeliVerifikasiModule,
     AuthModule,
     AiModule,
+    LelangModule,
+    BidModule,
+    InvestasiModule,
+    AgentModule,
+    RekberModule,
   ],
 })
 export class AppModule {}

@@ -6,12 +6,16 @@ import {
   CreateDateColumn,
   UpdateDateColumn,
   OneToOne,
+  OneToMany,
 } from 'typeorm';
 import type { Relation } from 'typeorm';
 
 import { Admin } from './admin.entity.js';
 import { SuperAdmin } from './super-admin.entity.js';
 import { PetaniVerifikasi } from './petani-verifikasi.entity.js';
+import { PembeliVerifikasi } from './pembeli-verifikasi.entity.js';
+import { Lelang } from './lelang.entity.js';
+import { Bid } from './bid.entity.js';
 @Entity({ name: 'users' })
 export class Users {
   @PrimaryGeneratedColumn('identity', {
@@ -120,6 +124,18 @@ superAdmin: Relation<SuperAdmin>;
   (verifikasi) => verifikasi.user,
 )
 petaniVerifikasi: Relation<PetaniVerifikasi>;
+
+@OneToOne(
+  () => PembeliVerifikasi,
+  (verifikasi) => verifikasi.user,
+)
+pembeliVerifikasi: Relation<PembeliVerifikasi>;
+
+@OneToMany(() => Lelang, (lelang) => lelang.petani)
+lelangs: Relation<Lelang[]>;
+
+@OneToMany(() => Bid, (bid) => bid.bidder)
+bids: Relation<Bid[]>;
 
   @CreateDateColumn({
     type: 'timestamptz',

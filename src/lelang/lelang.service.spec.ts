@@ -1,0 +1,166 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import {
+  BadRequestException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
+import type { Repository } from 'typeorm';
+
+import { LelangService, normalizeLelangGrade } from './lelang.service.js';
+import type { Lelang } from '../database/entities/lelang.entity.js';
+import type { Users } from '../database/entities/users.entity.js';
+import type { AiService, UploadedImageFile } from '../ai/ai.service.js';
+
+function createSampleFile(): UploadedImageFile {
+  return {
+    buffer: Buffer.from([0xff, 0xd8, 0xff]),
+    mimetype: 'image/jpeg',
+    originalname: 'mangga.jpg',
+    size: 3,
+  };
+}
+
+describe('LelangService', () => {
+  let lelangRepo: {
+    create: ReturnType<typeof vi.fn>;
+    save: ReturnType<typeof vi.fn>;
+    find: ReturnType<typeof vi.fn>;
+    findOne: ReturnType<typeof vi.fn>;
+  };
+  let usersRepo: {
+    findOne: ReturnType<typeof vi.fn>;
+  };
+  let aiService: {
+    classifyFruit: ReturnType<typeof vi.fn>;
+  };
+  let service: LelangService;
+
+  beforeEach(() => {
+    lelangRepo = {
+      create: vi.fn((data: Partial<Lelang>) => data),
+      save: vi.fn(async (data: Partial<Lelang>) => ({
+        id: '10',
+        created_at: new Date('2027-01-01T00:00:00Z'),
+        updated_at: new Date('2027-01-01T00:00:00Z'),
+        ...data,
+      })),
+      find: vi.fn(),
+      findOne: vi.fn(),
+    };
+    usersRepo = {
+      findOne: vi.fn(),
+    };
+    aiService = {
+      classifyFruit: vi.fn(),
+    };
+
+    service = new LelangService(
+      lelangRepo as unknown as Repository<Lelang>,
+      usersRepo as unknown as Repository<Users>,
+      aiService as unknown as AiService,
+    );
+  });
+
+  describe('normalizeLelangGrade', () => {
+    it('normalizes good/bad case-insensitively', () => {
+      expect(normalizeLelangGrade('good')).toBe('GOOD');
+      expect(normalizeLelangGrade('BAD')).toBe('BAD');
+      expect(normalizeLelangGrade(undefined, 'good')).toBe('GOOD');
+      expect(normalizeLelangGrade('unknown', 'bad')).toBe('BAD');
+    });
+
+    it('rejects non-good/bad grades', () => {
+      expect(() => normalizeLelangGrade('A')).toThrow(BadRequestException);
+      expect(() => normalizeLelangGrade(undefined, undefined)).toThrow(
+        BadRequestException,
+      );
+    });
+  });
+
+  describe('createLelang', () => {
+    it('throws NotFoundException when petani does not exist', async () => {
+      usersRepo.findOne.mockResolvedValue(null);
+      await expect(
+        service.createLelang(
+          '1',
+          { komoditas: 'Mangga', jumlah_kg: 10, harga_awal: 50000, durasi_jam: 24 },
+          createSampleFile(),
+        ),
+      ).rejects.toThrow(NotFoundException);
+    });
+
+    it('throws ForbiddenException when user is not a petani', async () => {
+      usersRepo.findOne.mockResolvedValue({ id: '1', role: 'guest' });
+      await expect(
+        service.createLelang(
+          '1',
+          { komoditas: 'Mangga', jumlah_kg: 10, harga_awal: 50000, durasi_jam: 24 },
+          createSampleFile(),
+        ),
+      ).rejects.toThrow(ForbiddenException);
+    });
+
+    it('creates lelang with normalized GOOD/BAD grade', async () => {
+      usersRepo.findOne.mockResolvedValue({ id: '1', role: 'petani' });
+      aiService.classifyFruit.mockResolvedValue({
+        success: true,
+        fruit: 'mangga',
+        grade: 'good',
+        confidence: 0.91,
+        price_multiplier: 1,
+        predicted_price: 55000,
+        grade_note: 'Mutu baik',
+        needs_review: false,
+      });
+
+      const result = await service.createLelang(
+        '1',
+        { komoditas: ' Mangga ', jumlah_kg: 10, harga_awal: 50000, durasi_jam: 24 },
+        createSampleFile(),
+      );
+
+      expect(result.grade).toBe('GOOD');
+      expect(result.komoditas).toBe('Mangga');
+      expect(result.status).toBe('ACTIVE');
+      expect(result.predicted_price).toBe(55000);
+      expect(lelangRepo.save).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('closeLelang', () => {
+    it('allows owner petani to close an active lelang', async () => {
+      lelangRepo.findOne.mockResolvedValue({
+        id: '10',
+        status: 'ACTIVE',
+        petani: { id: '1' },
+      });
+
+      const res = await service.closeLelang('10', '1', 'petani');
+      expect(res.status).toBe('CLOSED');
+    });
+
+    it('rejects closing by another user who is not admin', async () => {
+      lelangRepo.findOne.mockResolvedValue({
+        id: '10',
+        status: 'ACTIVE',
+        petani: { id: '1' },
+      });
+
+      await expect(service.closeLelang('10', '2', 'petani')).rejects.toThrow(
+        ForbiddenException,
+      );
+    });
+
+    it('rejects closing an already closed lelang', async () => {
+      lelangRepo.findOne.mockResolvedValue({
+        id: '10',
+        status: 'CLOSED',
+        petani: { id: '1' },
+      });
+
+      await expect(service.closeLelang('10', '1', 'petani')).rejects.toThrow(
+        BadRequestException,
+      );
+    });
+  });
+});
