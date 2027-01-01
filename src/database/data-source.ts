@@ -13,6 +13,7 @@ import { LotDraft } from './entities/lot-draft.entity.js';
 import { Investasi } from './entities/investasi.entity.js';
 import { RabItem } from './entities/rab-item.entity.js';
 import { AgentLog } from './entities/agent-log.entity.js';
+import { RekberTransaksi } from './entities/rekber-transaksi.entity.js';
 
 export default new DataSource({
   type: 'postgres',
@@ -33,6 +34,7 @@ export default new DataSource({
     Investasi,
     RabItem,
     AgentLog,
+    RekberTransaksi,
   ],
   migrations: [path.join(import.meta.dirname, 'migrations', '*.js')],
   synchronize: false,

@@ -21,12 +21,14 @@ import { LotDraft } from './database/entities/lot-draft.entity.js';
 import { Investasi } from './database/entities/investasi.entity.js';
 import { RabItem } from './database/entities/rab-item.entity.js';
 import { AgentLog } from './database/entities/agent-log.entity.js';
+import { RekberTransaksi } from './database/entities/rekber-transaksi.entity.js';
 import { AuthModule } from './auth/auth.module.js';
 import { AiModule } from './ai/ai.module.js';
 import { LelangModule } from './lelang/lelang.module.js';
 import { BidModule } from './bid/bid.module.js';
 import { InvestasiModule } from './investasi/investasi.module.js';
 import { AgentModule } from './agent/agent.module.js';
+import { RekberModule } from './rekber/rekber.module.js';
 
 @Module({
   imports: [
@@ -57,6 +59,7 @@ import { AgentModule } from './agent/agent.module.js';
           Investasi,
           RabItem,
           AgentLog,
+          RekberTransaksi,
         ],
 
         autoLoadEntities: true,
@@ -77,6 +80,7 @@ import { AgentModule } from './agent/agent.module.js';
     BidModule,
     InvestasiModule,
     AgentModule,
+    RekberModule,
   ],
 })
 export class AppModule {}
