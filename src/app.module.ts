@@ -1,5 +1,6 @@
 
 import { Module } from '@nestjs/common';
+import { CacheModule } from '@nestjs/cache-manager';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
@@ -34,6 +35,12 @@ import { RekberModule } from './rekber/rekber.module.js';
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
+    }),
+
+    CacheModule.register({
+      isGlobal: true,
+      ttl: 60_000,
+      max: 500,
     }),
 
     TypeOrmModule.forRootAsync({

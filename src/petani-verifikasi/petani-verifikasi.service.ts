@@ -1,15 +1,20 @@
 
 import {
   Injectable,
+  Inject,
+  Optional,
   NotFoundException,
   BadRequestException,
 } from '@nestjs/common';
+import { CACHE_MANAGER } from '@nestjs/cache-manager';
+import type { Cache } from 'cache-manager';
 
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, DataSource } from 'typeorm';
 
 import { PetaniVerifikasi } from '../database/entities/petani-verifikasi.entity.js';
 import { Users } from '../database/entities/users.entity.js';
+import { invalidateUserCache } from '../users/user-cache.util.js';
 
 import { CreatePetaniVerifikasiDto } from './dto/create-petani-verifikasi.dto.js';
 import type { UpdatePetaniVerifikasiDto } from './dto/update-petani-verifikasi.dto.js';
@@ -24,6 +29,9 @@ export class PetaniVerifikasiService {
     private readonly usersRepository: Repository<Users>,
 
     private readonly dataSource: DataSource,
+    @Optional()
+    @Inject(CACHE_MANAGER)
+    private readonly cacheManager?: Cache,
   ) {}
 
   // Menampilkan semua pengajuan
@@ -188,6 +196,7 @@ async create(
 
       await manager.save(PetaniVerifikasi, pengajuan);
       await manager.save(Users, petani);
+      await invalidateUserCache(this.cacheManager, petani.id);
 
       return {
         message:

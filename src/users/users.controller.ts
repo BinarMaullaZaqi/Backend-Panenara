@@ -1,4 +1,4 @@
-import { Controller, Get, UseGuards } from '@nestjs/common';
+import { Controller, Get, Param, UseGuards } from '@nestjs/common';
 import { UsersService } from './users.service.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import { RolesGuard } from '../auth/guards/roles.guard.js';
@@ -18,6 +18,17 @@ export class UsersController {
       status: 'success',
       message: 'Data pengguna berhasil diambil',
       data: users,
+    };
+  }
+
+  @Get(':id')
+  async findOne(@Param('id') id: string) {
+    const user = await this.usersService.findByIdCached(id);
+
+    return {
+      status: 'success',
+      message: 'Detail pengguna berhasil diambil',
+      data: user,
     };
   }
 }

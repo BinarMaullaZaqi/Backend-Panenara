@@ -1,13 +1,18 @@
 import {
   BadRequestException,
+  Inject,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
+import { CACHE_MANAGER } from '@nestjs/cache-manager';
+import type { Cache } from 'cache-manager';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
 
 import { PembeliVerifikasi } from '../database/entities/pembeli-verifikasi.entity.js';
 import { Users } from '../database/entities/users.entity.js';
+import { invalidateUserCache } from '../users/user-cache.util.js';
 import { CreatePembeliVerifikasiDto } from './dto/create-pembeli-verifikasi.dto.js';
 import type { UpdatePembeliVerifikasiDto } from './dto/update-pembeli-verifikasi.dto.js';
 
@@ -24,6 +29,9 @@ export class PembeliVerifikasiService {
     @InjectRepository(PembeliVerifikasi)
     private readonly pembeliVerifikasiRepo: Repository<PembeliVerifikasi>,
     private readonly dataSource: DataSource,
+    @Optional()
+    @Inject(CACHE_MANAGER)
+    private readonly cacheManager?: Cache,
   ) {}
 
   private assertNumericId(id: string) {
@@ -182,6 +190,7 @@ export class PembeliVerifikasiService {
 
       await manager.save(PembeliVerifikasi, pengajuan);
       await manager.save(Users, pembeli);
+      await invalidateUserCache(this.cacheManager, pembeli.id);
 
       return {
         message:

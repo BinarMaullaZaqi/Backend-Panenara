@@ -1,9 +1,13 @@
 import {
   Injectable,
+  Inject,
+  Optional,
   ConflictException,
   UnauthorizedException,
   ServiceUnavailableException,
 } from '@nestjs/common';
+import { CACHE_MANAGER } from '@nestjs/cache-manager';
+import type { Cache } from 'cache-manager';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { QueryFailedError, Repository } from 'typeorm';
@@ -12,6 +16,11 @@ import { JwtService } from '@nestjs/jwt';
 import { OAuth2Client } from 'google-auth-library';
 
 import { Users } from '../database/entities/users.entity.js';
+import {
+  USER_CACHE_TTL_MS,
+  invalidateUserCache,
+  userProfileCacheKey,
+} from '../users/user-cache.util.js';
 import { LoginDto } from './dto/login.dto.js';
 import { RegisterDto } from './dto/register.dto.js';
 import { GoogleAuthDto } from './dto/google-auth.dto.js';
@@ -32,6 +41,9 @@ export class AuthService {
     private readonly usersRepository: Repository<Users>,
     private readonly jwtService: JwtService,
     private readonly configService: ConfigService,
+    @Optional()
+    @Inject(CACHE_MANAGER)
+    private readonly cacheManager?: Cache,
   ) {}
 
   async login(data: LoginDto) {
@@ -112,6 +124,7 @@ export class AuthService {
 
     try {
       const userBaru = await this.usersRepository.save(user);
+      await invalidateUserCache(this.cacheManager, userBaru.id);
 
       return {
         message: 'Registrasi berhasil',
@@ -143,21 +156,33 @@ export class AuthService {
   }
 
   async getProfile(userId: string) {
-    const user = await this.usersRepository.findOne({
-      where: { id: userId },
-      select: {
-        id: true,
-        nama: true,
-        email: true,
-        no_hp: true,
-        role: true,
-        status: true,
-        status_verifikasi: true,
-        foto_profil: true,
-        provider: true,
-        created_at: true,
-      },
-    });
+    const cacheKey = userProfileCacheKey(userId);
+    let user: Users | null = null;
+    if (this.cacheManager) {
+      user = (await this.cacheManager.get<Users>(cacheKey)) ?? null;
+    }
+
+    if (!user) {
+      user = await this.usersRepository.findOne({
+        where: { id: userId },
+        select: {
+          id: true,
+          nama: true,
+          email: true,
+          no_hp: true,
+          role: true,
+          status: true,
+          status_verifikasi: true,
+          foto_profil: true,
+          provider: true,
+          created_at: true,
+        },
+      });
+
+      if (user && this.cacheManager) {
+        await this.cacheManager.set(cacheKey, user, USER_CACHE_TTL_MS);
+      }
+    }
 
     if (!user) {
       throw new UnauthorizedException('Akun pengguna tidak ditemukan');
