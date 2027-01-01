@@ -10,6 +10,7 @@ import { DataSource, Repository } from 'typeorm';
 import { Bid } from '../database/entities/bid.entity.js';
 import { Lelang } from '../database/entities/lelang.entity.js';
 import { Users } from '../database/entities/users.entity.js';
+import { BidEventsService } from './bid-events.service.js';
 import { CreateBidDto } from './dto/create-bid.dto.js';
 
 const PUBLIC_BIDDER_SELECT = {
@@ -29,6 +30,7 @@ export class BidService {
     @InjectRepository(Users)
     private readonly usersRepo: Repository<Users>,
     private readonly dataSource: DataSource,
+    private readonly bidEvents?: BidEventsService,
   ) {}
 
   async placeBid(bidderId: string, dto: CreateBidDto) {
@@ -40,7 +42,7 @@ export class BidService {
       throw new ForbiddenException('Akun Anda tidak aktif untuk melakukan bid.');
     }
 
-    return this.dataSource.transaction(async (manager) => {
+    const result = await this.dataSource.transaction(async (manager) => {
       const lelang = await manager
         .getRepository(Lelang)
         .createQueryBuilder('lelang')
@@ -108,6 +110,17 @@ export class BidService {
         created_at: saved.created_at,
       };
     });
+
+    this.bidEvents?.emitBidUpdated({
+      lelang_id: result.lelang_id,
+      bid_id: result.id,
+      bidder_id: result.bidder_id,
+      nominal: Number(result.nominal),
+      highest_bid_now: result.highest_bid_now,
+      created_at: result.created_at,
+    });
+
+    return result;
   }
 
   async findByLelang(lelangId: string) {
