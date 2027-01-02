@@ -13,6 +13,7 @@ import {
 } from '@nestjs/common';
 
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
+import { OptionalJwtAuthGuard } from '../auth/guards/optional-jwt-auth.guard.js';
 import { RolesGuard } from '../auth/guards/roles.guard.js';
 import { Roles } from '../auth/decorators/roles.decorator.js';
 import { InvestasiService } from './investasi.service.js';
@@ -50,8 +51,11 @@ export class InvestasiController {
   }
 
   @Get(':id')
-  findOne(@Param('id') id: string) {
-    return this.investasiService.findOne(id);
+  @UseGuards(OptionalJwtAuthGuard)
+  findOne(@Param('id') id: string, @Req() req: RequestWithUser) {
+    const requesterId =
+      req.user?.sub !== undefined ? String(req.user.sub) : undefined;
+    return this.investasiService.findOne(id, requesterId);
   }
 
   @Patch(':id')

@@ -104,6 +104,11 @@ export class InvestasiService {
 
   async findAll(status?: string) {
     const normalizedStatus = status?.trim().toUpperCase() || 'OPEN';
+    if (normalizedStatus === 'DRAFT') {
+      throw new ForbiddenException(
+        'Draf investasi tidak dapat diakses melalui daftar publik.',
+      );
+    }
     return this.investasiRepo.find({
       where: { status: normalizedStatus },
       relations: { petani: true, rab_items: true },
@@ -120,7 +125,7 @@ export class InvestasiService {
     });
   }
 
-  async findOne(id: string) {
+  async findOne(id: string, requesterId?: string) {
     const investasi = await this.investasiRepo.findOne({
       where: { id },
       relations: { petani: true, rab_items: true },
@@ -128,6 +133,11 @@ export class InvestasiService {
     });
     if (!investasi) {
       throw new NotFoundException('Data investasi tidak ditemukan.');
+    }
+    if (investasi.status === 'DRAFT' && investasi.petani_id !== requesterId) {
+      throw new ForbiddenException(
+        'Draf investasi hanya dapat diakses oleh petani pemiliknya.',
+      );
     }
     return investasi;
   }

@@ -130,4 +130,33 @@ describe('InvestasiService', () => {
     const res = await service.publish('50', '1');
     expect(res.status).toBe('OPEN');
   });
+
+  it('rejects public listing of DRAFT investasi', async () => {
+    await expect(service.findAll('DRAFT')).rejects.toThrow(ForbiddenException);
+    await expect(service.findAll('draft')).rejects.toThrow(ForbiddenException);
+  });
+
+  it('protects DRAFT investasi in findOne unless requested by owner', async () => {
+    investasiRepo.findOne.mockResolvedValue({
+      id: '50',
+      petani_id: '1',
+      status: 'DRAFT',
+    });
+
+    await expect(service.findOne('50')).rejects.toThrow(ForbiddenException);
+    await expect(service.findOne('50', '2')).rejects.toThrow(
+      ForbiddenException,
+    );
+
+    const ownDraft = await service.findOne('50', '1');
+    expect(ownDraft.id).toBe('50');
+
+    investasiRepo.findOne.mockResolvedValue({
+      id: '51',
+      petani_id: '1',
+      status: 'OPEN',
+    });
+    const publicOpen = await service.findOne('51');
+    expect(publicOpen.id).toBe('51');
+  });
 });

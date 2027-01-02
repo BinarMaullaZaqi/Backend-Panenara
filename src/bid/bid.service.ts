@@ -41,6 +41,11 @@ export class BidService {
     if (bidder.status !== 'active') {
       throw new ForbiddenException('Akun Anda tidak aktif untuk melakukan bid.');
     }
+    if (bidder.role !== 'pembeli_investor') {
+      throw new ForbiddenException(
+        'Hanya pembeli/investor terverifikasi yang dapat melakukan bid.',
+      );
+    }
 
     const result = await this.dataSource.transaction(async (manager) => {
       const lelang = await manager
