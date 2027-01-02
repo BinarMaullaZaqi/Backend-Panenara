@@ -6,6 +6,10 @@ import {
 } from '@nestjs/common';
 import type { Repository } from 'typeorm';
 
+vi.mock('../common/save-uploaded-image.js', () => ({
+  saveUploadedImage: vi.fn(async () => 'uploads/lelang/mock-foto.jpg'),
+}));
+
 import { LelangService, normalizeLelangGrade } from './lelang.service.js';
 import type { Lelang } from '../database/entities/lelang.entity.js';
 import type { Users } from '../database/entities/users.entity.js';
@@ -123,6 +127,7 @@ describe('LelangService', () => {
       expect(result.komoditas).toBe('Mangga');
       expect(result.status).toBe('ACTIVE');
       expect(result.predicted_price).toBe(55000);
+      expect(result.foto_path).toBe('uploads/lelang/mock-foto.jpg');
       expect(lelangRepo.save).toHaveBeenCalledTimes(1);
     });
   });

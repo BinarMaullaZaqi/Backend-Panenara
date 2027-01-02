@@ -44,6 +44,9 @@ export class Lelang {
   @Column({ type: 'varchar', length: 20, default: 'DRAFT' })
   status: string; // DRAFT | ACTIVE | CLOSED
 
+  @Column({ type: 'varchar', length: 255, nullable: true })
+  foto_path: string | null;
+
   @OneToMany(() => Bid, (bid) => bid.lelang)
   bids: Relation<Bid[]>;
 
