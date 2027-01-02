@@ -32,8 +32,8 @@ export class Lelang {
   @Column({ type: 'varchar', length: 10 })
   grade: string; // GOOD atau BAD dari AI model
 
-  @Column({ type: 'float' })
-  confidence_score: number; // confidence dari AI classifier
+  @Column({ type: 'float', nullable: true })
+  confidence_score: number | null; // confidence dari AI classifier (null jika manual/luar model)
 
   @Column({ type: 'numeric', precision: 12, scale: 2, nullable: true })
   predicted_price: number | null; // harga hasil prediksi RandomForest
@@ -43,6 +43,15 @@ export class Lelang {
 
   @Column({ type: 'varchar', length: 20, default: 'DRAFT' })
   status: string; // DRAFT | ACTIVE | CLOSED | TIDAK_LAKU
+
+  @Column({ type: 'varchar', length: 255, nullable: true })
+  foto_path: string | null;
+
+  @Column({ type: 'boolean', default: false })
+  is_outside_model: boolean;
+
+  @Column({ type: 'varchar', length: 30, default: 'AI_MODEL' })
+  sumber_grade: string; // AI_MODEL | AGENT_RECOMMENDATION | MANUAL_PETANI
 
   @OneToMany(() => Bid, (bid) => bid.lelang)
   bids: Relation<Bid[]>;

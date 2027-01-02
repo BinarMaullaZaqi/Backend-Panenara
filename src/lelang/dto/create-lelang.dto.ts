@@ -1,5 +1,6 @@
 import { Type } from 'class-transformer';
 import {
+  IsIn,
   IsInt,
   IsNotEmpty,
   IsNumber,
@@ -36,4 +37,15 @@ export class CreateLelangDto {
   @IsNumber({}, { message: 'Harga final harus berupa angka.' })
   @IsPositive({ message: 'Harga final harus lebih dari 0.' })
   harga_final?: number;
+
+  @IsOptional()
+  @IsIn(['GOOD', 'BAD', 'good', 'bad'], {
+    message: 'Grade harus GOOD atau BAD.',
+  })
+  grade?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  deskripsi_kondisi?: string;
 }

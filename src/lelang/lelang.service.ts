@@ -14,9 +14,11 @@ import { Bid } from '../database/entities/bid.entity.js';
 import { Lelang } from '../database/entities/lelang.entity.js';
 import { Users } from '../database/entities/users.entity.js';
 import { AiService, type UploadedImageFile } from '../ai/ai.service.js';
+import { isFruitSupportedByModel } from '../common/supported-fruits.js';
 import { CreateLelangDto } from './dto/create-lelang.dto.js';
 
 export type LelangGrade = 'GOOD' | 'BAD';
+export type SumberGrade = 'AI_MODEL' | 'AGENT_RECOMMENDATION' | 'MANUAL_PETANI';
 
 const PUBLIC_USER_SELECT = {
   id: true,
@@ -127,21 +129,52 @@ export class LelangService implements OnModuleInit, OnModuleDestroy {
       throw new ForbiddenException('Hanya petani yang dapat membuat lelang.');
     }
 
-    const ai = await this.aiService.classifyFruit(file);
-    const grade = normalizeLelangGrade(ai.grade, ai.quality);
+    const komoditas = dto.komoditas.trim();
+    const isOutsideModel = !isFruitSupportedByModel(komoditas);
     const hargaFinal = dto.harga_final ?? dto.harga_awal;
-    const predictedPrice = ai.predicted_price ?? null;
+
+    let grade: LelangGrade;
+    let confidenceScore: number | null = null;
+    let predictedPrice: number | null = null;
+    let sumberGrade: SumberGrade = 'AI_MODEL';
+    let gradeNote: string | undefined;
+    let needsReview: boolean | undefined;
+
+    if (isOutsideModel) {
+      if (!dto.grade) {
+        throw new BadRequestException(
+          'Komoditas di luar 6 buah model AI. Mohon pilih grade (GOOD/BAD) sebagai penilaian sendiri.',
+        );
+      }
+      grade = normalizeLelangGrade(dto.grade);
+      sumberGrade = 'MANUAL_PETANI';
+      gradeNote = 'Penilaian sendiri oleh petani (komoditas di luar 6 buah model AI).';
+    } else {
+      const ai = await this.aiService.classifyFruit(file);
+      grade = normalizeLelangGrade(ai.grade, ai.quality);
+      confidenceScore = ai.confidence ?? 0;
+      predictedPrice = ai.predicted_price ?? null;
+      gradeNote = ai.grade_note;
+      needsReview = ai.needs_review;
+
+      if (ai.needs_review && dto.grade) {
+        grade = normalizeLelangGrade(dto.grade);
+        sumberGrade = 'MANUAL_PETANI';
+      }
+    }
 
     const row = this.lelangRepo.create({
       petani: { id: petaniId } as Users,
-      komoditas: dto.komoditas.trim(),
+      komoditas,
       jumlah_kg: Number(dto.jumlah_kg),
       harga_awal: Number(hargaFinal),
       grade,
-      confidence_score: ai.confidence ?? 0,
+      confidence_score: confidenceScore,
       predicted_price: predictedPrice,
       durasi_jam: Number(dto.durasi_jam),
       status: 'ACTIVE',
+      is_outside_model: isOutsideModel,
+      sumber_grade: sumberGrade,
     });
 
     const saved = await this.lelangRepo.save(row);
@@ -156,13 +189,25 @@ export class LelangService implements OnModuleInit, OnModuleDestroy {
       predicted_price: saved.predicted_price,
       durasi_jam: saved.durasi_jam,
       status: saved.status,
-      ai_recommendation: {
-        grade,
-        confidence: ai.confidence,
-        predicted_price: predictedPrice,
-        grade_note: ai.grade_note,
-        needs_review: ai.needs_review,
-      },
+      is_outside_model: saved.is_outside_model,
+      sumber_grade: saved.sumber_grade,
+      grade_label:
+        sumberGrade === 'MANUAL_PETANI'
+          ? 'Penilaian sendiri petani (bukan hasil AI)'
+          : 'Penilaian model AI',
+      price_recommendation_note:
+        predictedPrice === null
+          ? 'Perkiraan tanpa data pasar AI. Petani menentukan harga awal.'
+          : 'Berdasarkan prediksi harga model dan keputusan petani.',
+      ai_recommendation: isOutsideModel
+        ? null
+        : {
+            grade,
+            confidence: confidenceScore,
+            predicted_price: predictedPrice,
+            grade_note: gradeNote,
+            needs_review: needsReview,
+          },
       created_at: saved.created_at,
     };
   }

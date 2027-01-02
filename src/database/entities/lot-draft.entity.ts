@@ -47,6 +47,15 @@ export class LotDraft {
   @Column({ type: 'text', nullable: true })
   catatan_ai: string | null;
 
+  @Column({ type: 'varchar', length: 255, nullable: true })
+  foto_path: string | null;
+
+  @Column({ type: 'boolean', default: false })
+  is_outside_model: boolean;
+
+  @Column({ type: 'varchar', length: 30, default: 'AI_MODEL' })
+  sumber_grade: string; // AI_MODEL | AGENT_RECOMMENDATION | MANUAL_PETANI
+
   @Column({ type: 'varchar', length: 20, default: 'DRAFT' })
   status: string; // DRAFT | PUBLISHED
 

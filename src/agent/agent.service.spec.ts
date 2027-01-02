@@ -163,4 +163,26 @@ describe('AgentService', () => {
     expect(res.missing_fields).toContain('komoditas');
     expect(investasiService.create).not.toHaveBeenCalled();
   });
+
+  it('handles outside-model fruit via deskripsi_kondisi as AGENT_RECOMMENDATION', async () => {
+    usersRepo.findOne.mockResolvedValue({ id: '1', role: 'petani' });
+
+    const res = await service.runLotAgent(
+      '1',
+      {
+        komoditas: 'Durian',
+        jumlah_kg: 20,
+        harga_awal: 90000,
+        durasi_jam: 12,
+        deskripsi_kondisi: 'Buah segar, aroma kuat, kulit mulus',
+      },
+      undefined,
+    );
+
+    expect(aiService.classifyFruit).not.toHaveBeenCalled();
+    expect(res.status).toBe('DRAFT_CREATED');
+    expect(res.draft?.is_outside_model).toBe(true);
+    expect(res.draft?.sumber_grade).toBe('AGENT_RECOMMENDATION');
+    expect(res.draft?.confidence_score).toBeNull();
+  });
 });

@@ -1,5 +1,6 @@
 import { Type } from 'class-transformer';
 import {
+  IsIn,
   IsInt,
   IsNumber,
   IsOptional,
@@ -37,4 +38,13 @@ export class AgentLotDto {
   @IsInt()
   @Min(1)
   durasi_jam?: number;
+
+  @IsOptional()
+  @IsIn(['GOOD', 'BAD', 'good', 'bad'])
+  grade?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  deskripsi_kondisi?: string;
 }
