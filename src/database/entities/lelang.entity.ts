@@ -42,7 +42,7 @@ export class Lelang {
   durasi_jam: number; // durasi lelang dalam jam
 
   @Column({ type: 'varchar', length: 20, default: 'DRAFT' })
-  status: string; // DRAFT | ACTIVE | CLOSED
+  status: string; // DRAFT | ACTIVE | CLOSED | TIDAK_LAKU
 
   @OneToMany(() => Bid, (bid) => bid.lelang)
   bids: Relation<Bid[]>;

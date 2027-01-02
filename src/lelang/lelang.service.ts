@@ -2,11 +2,15 @@ import {
   BadRequestException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
+  OnModuleDestroy,
+  OnModuleInit,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 
+import { Bid } from '../database/entities/bid.entity.js';
 import { Lelang } from '../database/entities/lelang.entity.js';
 import { Users } from '../database/entities/users.entity.js';
 import { AiService, type UploadedImageFile } from '../ai/ai.service.js';
@@ -40,15 +44,75 @@ export function normalizeLelangGrade(
   );
 }
 
+const AUTO_CLOSE_INTERVAL_MS = 60_000;
+
 @Injectable()
-export class LelangService {
+export class LelangService implements OnModuleInit, OnModuleDestroy {
+  private readonly logger = new Logger(LelangService.name);
+  private autoCloseTimer?: ReturnType<typeof setInterval>;
+
   constructor(
     @InjectRepository(Lelang)
     private readonly lelangRepo: Repository<Lelang>,
     @InjectRepository(Users)
     private readonly usersRepo: Repository<Users>,
     private readonly aiService: AiService,
+    @InjectRepository(Bid)
+    private readonly bidRepo?: Repository<Bid>,
   ) {}
+
+  onModuleInit(): void {
+    if (process.env.VITEST || process.env.NODE_ENV === 'test') {
+      return;
+    }
+    this.autoCloseTimer = setInterval(() => {
+      void this.closeExpiredLelangs().catch((err: unknown) => {
+        const message = err instanceof Error ? err.message : String(err);
+        this.logger.warn(`Gagal menutup lelang kedaluwarsa: ${message}`);
+      });
+    }, AUTO_CLOSE_INTERVAL_MS);
+    this.autoCloseTimer.unref?.();
+  }
+
+  onModuleDestroy(): void {
+    if (this.autoCloseTimer) {
+      clearInterval(this.autoCloseTimer);
+      this.autoCloseTimer = undefined;
+    }
+  }
+
+  async closeExpiredLelangs(): Promise<{ closed: number; tidak_laku: number }> {
+    const activeLelangs = await this.lelangRepo.find({
+      where: { status: 'ACTIVE' },
+    });
+
+    const now = Date.now();
+    let closed = 0;
+    let tidakLaku = 0;
+
+    for (const lelang of activeLelangs) {
+      const expiresAt =
+        lelang.created_at.getTime() + lelang.durasi_jam * 3_600_000;
+      if (now < expiresAt) {
+        continue;
+      }
+
+      const bidCount = this.bidRepo
+        ? await this.bidRepo.count({ where: { lelang: { id: lelang.id } } })
+        : 0;
+
+      if (bidCount > 0) {
+        lelang.status = 'CLOSED';
+        closed += 1;
+      } else {
+        lelang.status = 'TIDAK_LAKU';
+        tidakLaku += 1;
+      }
+      await this.lelangRepo.save(lelang);
+    }
+
+    return { closed, tidak_laku: tidakLaku };
+  }
 
   async createLelang(
     petaniId: string,
@@ -157,7 +221,7 @@ export class LelangService {
       );
     }
 
-    if (lelang.status === 'CLOSED') {
+    if (lelang.status === 'CLOSED' || lelang.status === 'TIDAK_LAKU') {
       throw new BadRequestException('Lelang sudah ditutup.');
     }
 
