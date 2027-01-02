@@ -14,6 +14,7 @@ import { Bid } from '../database/entities/bid.entity.js';
 import { Lelang } from '../database/entities/lelang.entity.js';
 import { Users } from '../database/entities/users.entity.js';
 import { AiService, type UploadedImageFile } from '../ai/ai.service.js';
+import { saveUploadedImage } from '../common/save-uploaded-image.js';
 import { CreateLelangDto } from './dto/create-lelang.dto.js';
 
 export type LelangGrade = 'GOOD' | 'BAD';
@@ -131,6 +132,7 @@ export class LelangService implements OnModuleInit, OnModuleDestroy {
     const grade = normalizeLelangGrade(ai.grade, ai.quality);
     const hargaFinal = dto.harga_final ?? dto.harga_awal;
     const predictedPrice = ai.predicted_price ?? null;
+    const fotoPath = file ? await saveUploadedImage(file, 'lelang') : null;
 
     const row = this.lelangRepo.create({
       petani: { id: petaniId } as Users,
@@ -142,6 +144,7 @@ export class LelangService implements OnModuleInit, OnModuleDestroy {
       predicted_price: predictedPrice,
       durasi_jam: Number(dto.durasi_jam),
       status: 'ACTIVE',
+      foto_path: fotoPath,
     });
 
     const saved = await this.lelangRepo.save(row);
@@ -156,6 +159,7 @@ export class LelangService implements OnModuleInit, OnModuleDestroy {
       predicted_price: saved.predicted_price,
       durasi_jam: saved.durasi_jam,
       status: saved.status,
+      foto_path: saved.foto_path,
       ai_recommendation: {
         grade,
         confidence: ai.confidence,

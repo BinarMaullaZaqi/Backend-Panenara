@@ -47,6 +47,9 @@ export class LotDraft {
   @Column({ type: 'text', nullable: true })
   catatan_ai: string | null;
 
+  @Column({ type: 'varchar', length: 255, nullable: true })
+  foto_path: string | null;
+
   @Column({ type: 'varchar', length: 20, default: 'DRAFT' })
   status: string; // DRAFT | PUBLISHED
 

@@ -10,6 +10,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 
 import { AiService, type UploadedImageFile } from '../ai/ai.service.js';
+import { saveUploadedImage } from '../common/save-uploaded-image.js';
 import { AgentLog } from '../database/entities/agent-log.entity.js';
 import { Lelang } from '../database/entities/lelang.entity.js';
 import { LotDraft } from '../database/entities/lot-draft.entity.js';
@@ -158,6 +159,8 @@ export class AgentService {
       };
     }
 
+    const fotoPath = file ? await saveUploadedImage(file, 'lelang') : null;
+
     const draft = await this.lotDraftRepo.save(
       this.lotDraftRepo.create({
         petani_id: petaniId,
@@ -168,6 +171,7 @@ export class AgentService {
         confidence_score: confidence,
         durasi_jam: Number(dto.durasi_jam),
         catatan_ai: gradeNote,
+        foto_path: fotoPath,
         status: 'DRAFT',
       }),
     );
@@ -249,6 +253,7 @@ export class AgentService {
         confidence_score: draft.confidence_score ?? 0,
         predicted_price: null,
         durasi_jam: Number(draft.durasi_jam),
+        foto_path: draft.foto_path ?? null,
         status: 'ACTIVE',
       }),
     );
