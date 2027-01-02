@@ -1,41 +1,54 @@
+import { BadRequestException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
-import { extname, join } from 'node:path';
+import { join } from 'node:path';
 
 import type { UploadedImageFile } from '../ai/ai.service.js';
 
-function resolveImageExtension(file: UploadedImageFile): string {
-  const buf = file.buffer;
-  if (buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
+export function resolveImageExtensionFromBytes(buffer: Buffer): string | null {
+  if (
+    buffer.length >= 3 &&
+    buffer[0] === 0xff &&
+    buffer[1] === 0xd8 &&
+    buffer[2] === 0xff
+  ) {
     return '.jpg';
   }
   if (
-    buf.length >= 8 &&
-    buf[0] === 0x89 &&
-    buf[1] === 0x50 &&
-    buf[2] === 0x4e &&
-    buf[3] === 0x47
+    buffer.length >= 8 &&
+    buffer[0] === 0x89 &&
+    buffer[1] === 0x50 &&
+    buffer[2] === 0x4e &&
+    buffer[3] === 0x47
   ) {
     return '.png';
   }
   if (
-    buf.length >= 12 &&
-    buf.subarray(0, 4).toString('ascii') === 'RIFF' &&
-    buf.subarray(8, 12).toString('ascii') === 'WEBP'
+    buffer.length >= 12 &&
+    buffer.subarray(0, 4).toString('ascii') === 'RIFF' &&
+    buffer.subarray(8, 12).toString('ascii') === 'WEBP'
   ) {
     return '.webp';
   }
-  const ext = extname(file.originalname || '').toLowerCase();
-  return ext === '.jpg' || ext === '.jpeg' || ext === '.png' || ext === '.webp'
-    ? ext
-    : '.jpg';
+  return null;
 }
 
 export async function saveUploadedImage(
   file: UploadedImageFile,
   subDir: string,
 ): Promise<string> {
-  const filename = `${randomUUID()}${resolveImageExtension(file)}`;
+  if (!file?.buffer?.length) {
+    throw new BadRequestException('File gambar tidak boleh kosong.');
+  }
+
+  const ext = resolveImageExtensionFromBytes(file.buffer);
+  if (!ext) {
+    throw new BadRequestException(
+      'Format gambar harus berupa JPG, PNG, atau WebP.',
+    );
+  }
+
+  const filename = `${randomUUID()}${ext}`;
   const targetDir = join(process.cwd(), 'uploads', subDir);
   await mkdir(targetDir, { recursive: true });
   await writeFile(join(targetDir, filename), file.buffer);

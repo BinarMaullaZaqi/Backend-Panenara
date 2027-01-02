@@ -47,8 +47,9 @@ lerna-debug.log*
 .env.*
 !.env.example
 
-# Dokumen pribadi petani
+# Dokumen pribadi petani & upload lelang/investasi
 /storage/
+uploads/
 
 # temp directory
 .temp
