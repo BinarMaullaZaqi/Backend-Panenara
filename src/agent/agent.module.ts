@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
+import { AuthModule } from '../auth/auth.module.js';
 import { AiModule } from '../ai/ai.module.js';
 import { InvestasiModule } from '../investasi/investasi.module.js';
 import { AgentLog } from '../database/entities/agent-log.entity.js';
@@ -13,6 +14,7 @@ import { AgentService } from './agent.service.js';
 @Module({
   imports: [
     TypeOrmModule.forFeature([LotDraft, Lelang, AgentLog, Users]),
+    AuthModule,
     AiModule,
     InvestasiModule,
   ],

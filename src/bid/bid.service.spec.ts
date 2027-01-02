@@ -92,8 +92,32 @@ describe('BidService', () => {
     ).rejects.toThrow(ForbiddenException);
   });
 
+  it('throws ForbiddenException when bidder role is not pembeli_investor', async () => {
+    usersRepo.findOne.mockResolvedValue({
+      id: '2',
+      status: 'active',
+      role: 'guest',
+    });
+    await expect(
+      service.placeBid('2', { lelang_id: '10', nominal: 100000 }),
+    ).rejects.toThrow(ForbiddenException);
+
+    usersRepo.findOne.mockResolvedValue({
+      id: '3',
+      status: 'active',
+      role: 'petani',
+    });
+    await expect(
+      service.placeBid('3', { lelang_id: '10', nominal: 100000 }),
+    ).rejects.toThrow(ForbiddenException);
+  });
+
   it('rejects self-bidding by lelang owner', async () => {
-    usersRepo.findOne.mockResolvedValue({ id: '1', status: 'active' });
+    usersRepo.findOne.mockResolvedValue({
+      id: '1',
+      status: 'active',
+      role: 'pembeli_investor',
+    });
     lelangQb.getOne.mockResolvedValue({
       id: '10',
       status: 'ACTIVE',
@@ -109,7 +133,11 @@ describe('BidService', () => {
   });
 
   it('rejects bid on expired lelang', async () => {
-    usersRepo.findOne.mockResolvedValue({ id: '2', status: 'active' });
+    usersRepo.findOne.mockResolvedValue({
+      id: '2',
+      status: 'active',
+      role: 'pembeli_investor',
+    });
     lelangQb.getOne.mockResolvedValue({
       id: '10',
       status: 'ACTIVE',
@@ -125,7 +153,11 @@ describe('BidService', () => {
   });
 
   it('rejects first bid below harga_awal and accepts >= harga_awal', async () => {
-    usersRepo.findOne.mockResolvedValue({ id: '2', status: 'active' });
+    usersRepo.findOne.mockResolvedValue({
+      id: '2',
+      status: 'active',
+      role: 'pembeli_investor',
+    });
     lelangQb.getOne.mockResolvedValue({
       id: '10',
       status: 'ACTIVE',
@@ -146,7 +178,11 @@ describe('BidService', () => {
   });
 
   it('rejects bid <= current highest and accepts higher bid', async () => {
-    usersRepo.findOne.mockResolvedValue({ id: '2', status: 'active' });
+    usersRepo.findOne.mockResolvedValue({
+      id: '2',
+      status: 'active',
+      role: 'pembeli_investor',
+    });
     lelangQb.getOne.mockResolvedValue({
       id: '10',
       status: 'ACTIVE',
