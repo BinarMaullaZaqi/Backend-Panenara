@@ -135,12 +135,28 @@ describe('InvestasiService', () => {
     );
   });
 
-  it('publishes DRAFT investasi to OPEN for owner petani', async () => {
+  it('rejects publishing investasi without bagi_hasil_persen', async () => {
     investasiRepo.findOne.mockResolvedValue({
       id: '50',
       petani_id: '1',
       status: 'DRAFT',
       total_rab: 2750000,
+      bagi_hasil_persen: null,
+      rab_items: [{ id: '1' }],
+    });
+
+    await expect(service.publish('50', '1')).rejects.toThrow(
+      BadRequestException,
+    );
+  });
+
+  it('publishes DRAFT investasi to OPEN for owner petani when bagi_hasil_persen is set', async () => {
+    investasiRepo.findOne.mockResolvedValue({
+      id: '50',
+      petani_id: '1',
+      status: 'DRAFT',
+      total_rab: 2750000,
+      bagi_hasil_persen: 40,
       rab_items: [{ id: '1' }],
     });
 
@@ -217,6 +233,61 @@ describe('InvestasiService', () => {
     expect(res.pendanaan.status).toBe('TERVERIFIKASI');
     expect(res.investasi.dana_terkumpul).toBe(1000000);
     expect(res.investasi.status).toBe('FUNDED');
+  });
+
+  it('rejects verifikasiPendanaan when investasi is not OPEN or nominal exceeds sisaTarget', async () => {
+    manager.findOne
+      .mockResolvedValueOnce({
+        id: '90',
+        investasi_id: '50',
+        nominal: 500000,
+        status: 'MENUNGGU_VERIFIKASI',
+      })
+      .mockResolvedValueOnce({
+        id: '50',
+        total_rab: 1000000,
+        dana_terkumpul: 1000000,
+        status: 'FUNDED',
+      });
+
+    await expect(
+      service.verifikasiPendanaan('90', '99', { disetujui: true }),
+    ).rejects.toThrow(BadRequestException);
+
+    manager.findOne
+      .mockResolvedValueOnce({
+        id: '91',
+        investasi_id: '50',
+        nominal: 700000,
+        status: 'MENUNGGU_VERIFIKASI',
+      })
+      .mockResolvedValueOnce({
+        id: '50',
+        total_rab: 1000000,
+        dana_terkumpul: 400000,
+        status: 'OPEN',
+      });
+
+    await expect(
+      service.verifikasiPendanaan('91', '99', { disetujui: true }),
+    ).rejects.toThrow(BadRequestException);
+  });
+
+  it('rejects invalid transfer proof file types (only JPG/PNG/WebP/PDF allowed)', async () => {
+    pendanaanRepo.findOne.mockResolvedValue({
+      id: '90',
+      investor_id: '2',
+      status: 'MENUNGGU_PEMBAYARAN',
+    });
+
+    await expect(
+      service.uploadBuktiTransferPendanaan('90', '2', {
+        buffer: Buffer.from('MZ-not-an-image'),
+        originalname: 'malware.exe',
+        mimetype: 'application/octet-stream',
+        size: 15,
+      }),
+    ).rejects.toThrow(BadRequestException);
   });
 
   it('settles FUNDED investasi proportionally and marks status CLOSED', async () => {

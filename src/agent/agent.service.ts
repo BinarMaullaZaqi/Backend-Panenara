@@ -10,6 +10,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 
 import { AiService, type UploadedImageFile } from '../ai/ai.service.js';
+import { saveUploadedImage } from '../common/save-uploaded-image.js';
 import { isFruitSupportedByModel } from '../common/supported-fruits.js';
 import { AgentLog } from '../database/entities/agent-log.entity.js';
 import { Lelang } from '../database/entities/lelang.entity.js';
@@ -186,6 +187,8 @@ export class AgentService {
       };
     }
 
+    const fotoPath = file ? await saveUploadedImage(file, 'lelang') : null;
+
     const draft = await this.lotDraftRepo.save(
       this.lotDraftRepo.create({
         petani_id: petaniId,
@@ -196,6 +199,7 @@ export class AgentService {
         confidence_score: confidence,
         durasi_jam: Number(dto.durasi_jam),
         catatan_ai: gradeNote,
+        foto_path: fotoPath,
         is_outside_model: isOutsideModel,
         sumber_grade: sumberGrade,
         status: 'DRAFT',
@@ -279,6 +283,7 @@ export class AgentService {
         confidence_score: draft.confidence_score ?? null,
         predicted_price: null,
         durasi_jam: Number(draft.durasi_jam),
+        foto_path: draft.foto_path ?? null,
         is_outside_model: draft.is_outside_model ?? false,
         sumber_grade: draft.sumber_grade ?? 'AI_MODEL',
         status: 'ACTIVE',

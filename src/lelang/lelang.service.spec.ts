@@ -6,6 +6,10 @@ import {
 } from '@nestjs/common';
 import type { Repository } from 'typeorm';
 
+vi.mock('../common/save-uploaded-image.js', () => ({
+  saveUploadedImage: vi.fn(async () => 'uploads/lelang/mock-foto.jpg'),
+}));
+
 import { LelangService, normalizeLelangGrade } from './lelang.service.js';
 import type { Bid } from '../database/entities/bid.entity.js';
 import type { Lelang } from '../database/entities/lelang.entity.js';
@@ -108,11 +112,11 @@ describe('LelangService', () => {
       ).rejects.toThrow(ForbiddenException);
     });
 
-    it('creates lelang with normalized GOOD/BAD grade', async () => {
+    it('creates lelang with normalized GOOD/BAD grade for supported fruit', async () => {
       usersRepo.findOne.mockResolvedValue({ id: '1', role: 'petani' });
       aiService.classifyFruit.mockResolvedValue({
         success: true,
-        fruit: 'mangga',
+        fruit: 'apel',
         grade: 'good',
         confidence: 0.91,
         price_multiplier: 1,
@@ -123,17 +127,47 @@ describe('LelangService', () => {
 
       const result = await service.createLelang(
         '1',
-        { komoditas: ' Mangga ', jumlah_kg: 10, harga_awal: 50000, durasi_jam: 24 },
+        { komoditas: ' Apel ', jumlah_kg: 10, harga_awal: 50000, durasi_jam: 24 },
         createSampleFile(),
       );
 
       expect(result.grade).toBe('GOOD');
-      expect(result.komoditas).toBe('Mangga');
+      expect(result.komoditas).toBe('Apel');
       expect(result.status).toBe('ACTIVE');
       expect(result.predicted_price).toBe(55000);
+      expect(result.foto_path).toBe('uploads/lelang/mock-foto.jpg');
       expect(result.is_outside_model).toBe(false);
       expect(result.sumber_grade).toBe('AI_MODEL');
       expect(lelangRepo.save).toHaveBeenCalledTimes(1);
+    });
+
+    it('treats mangga as outside-model fruit (requires manual grade)', async () => {
+      usersRepo.findOne.mockResolvedValue({ id: '1', role: 'petani' });
+
+      await expect(
+        service.createLelang(
+          '1',
+          { komoditas: 'Mangga', jumlah_kg: 10, harga_awal: 50000, durasi_jam: 24 },
+          createSampleFile(),
+        ),
+      ).rejects.toThrow(BadRequestException);
+
+      const result = await service.createLelang(
+        '1',
+        {
+          komoditas: 'Mangga Harum Manis',
+          jumlah_kg: 10,
+          harga_awal: 50000,
+          durasi_jam: 24,
+          grade: 'GOOD',
+        },
+        createSampleFile(),
+      );
+
+      expect(aiService.classifyFruit).not.toHaveBeenCalled();
+      expect(result.is_outside_model).toBe(true);
+      expect(result.sumber_grade).toBe('MANUAL_PETANI');
+      expect(result.foto_path).toBe('uploads/lelang/mock-foto.jpg');
     });
 
     it('handles outside-model fruit with manual grade without calling AI classifier', async () => {
@@ -164,6 +198,25 @@ describe('LelangService', () => {
       expect(result.sumber_grade).toBe('MANUAL_PETANI');
       expect(result.confidence_score).toBeNull();
       expect(result.grade).toBe('GOOD');
+    });
+  });
+
+  describe('getFotoFileInfo', () => {
+    it('throws NotFoundException when lelang or foto_path is missing', async () => {
+      lelangRepo.findOne.mockResolvedValue({ id: '10', foto_path: null });
+      await expect(service.getFotoFileInfo('10')).rejects.toThrow(
+        NotFoundException,
+      );
+    });
+
+    it('rejects path traversal in foto_path', async () => {
+      lelangRepo.findOne.mockResolvedValue({
+        id: '10',
+        foto_path: '../../.env',
+      });
+      await expect(service.getFotoFileInfo('10')).rejects.toThrow(
+        ForbiddenException,
+      );
     });
   });
 

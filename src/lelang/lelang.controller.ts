@@ -1,3 +1,4 @@
+import { createReadStream } from 'node:fs';
 import {
   Body,
   Controller,
@@ -9,12 +10,15 @@ import {
   Post,
   Query,
   Req,
+  Res,
+  StreamableFile,
   UploadedFile,
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { memoryStorage } from 'multer';
+import type { Response } from 'express';
 
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import { RolesGuard } from '../auth/guards/roles.guard.js';
@@ -60,6 +64,21 @@ export class LelangController {
   @Get('petani/:petaniId')
   findByPetani(@Param('petaniId') petaniId: string) {
     return this.lelangService.findByPetani(petaniId);
+  }
+
+  @Get(':id/foto')
+  async getFoto(
+    @Param('id') id: string,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<StreamableFile> {
+    const { absolutePath, contentType } =
+      await this.lelangService.getFotoFileInfo(id);
+    res.set({
+      'Content-Type': contentType,
+      'X-Content-Type-Options': 'nosniff',
+      'Cache-Control': 'public, max-age=3600',
+    });
+    return new StreamableFile(createReadStream(absolutePath));
   }
 
   @Get(':id')
