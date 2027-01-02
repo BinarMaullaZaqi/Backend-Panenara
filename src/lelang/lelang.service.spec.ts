@@ -7,6 +7,7 @@ import {
 import type { Repository } from 'typeorm';
 
 import { LelangService, normalizeLelangGrade } from './lelang.service.js';
+import type { Bid } from '../database/entities/bid.entity.js';
 import type { Lelang } from '../database/entities/lelang.entity.js';
 import type { Users } from '../database/entities/users.entity.js';
 import type { AiService, UploadedImageFile } from '../ai/ai.service.js';
@@ -33,6 +34,9 @@ describe('LelangService', () => {
   let aiService: {
     classifyFruit: ReturnType<typeof vi.fn>;
   };
+  let bidRepo: {
+    count: ReturnType<typeof vi.fn>;
+  };
   let service: LelangService;
 
   beforeEach(() => {
@@ -53,11 +57,15 @@ describe('LelangService', () => {
     aiService = {
       classifyFruit: vi.fn(),
     };
+    bidRepo = {
+      count: vi.fn(),
+    };
 
     service = new LelangService(
       lelangRepo as unknown as Repository<Lelang>,
       usersRepo as unknown as Repository<Users>,
       aiService as unknown as AiService,
+      bidRepo as unknown as Repository<Bid>,
     );
   });
 
@@ -161,6 +169,45 @@ describe('LelangService', () => {
       await expect(service.closeLelang('10', '1', 'petani')).rejects.toThrow(
         BadRequestException,
       );
+    });
+  });
+
+  describe('closeExpiredLelangs', () => {
+    it('closes expired lelangs as CLOSED when bids exist and TIDAK_LAKU when no bids exist', async () => {
+      const expiredWithBid = {
+        id: '1',
+        status: 'ACTIVE',
+        durasi_jam: 2,
+        created_at: new Date(Date.now() - 3 * 3_600_000),
+      };
+      const expiredNoBid = {
+        id: '2',
+        status: 'ACTIVE',
+        durasi_jam: 2,
+        created_at: new Date(Date.now() - 3 * 3_600_000),
+      };
+      const stillActive = {
+        id: '3',
+        status: 'ACTIVE',
+        durasi_jam: 24,
+        created_at: new Date(),
+      };
+
+      lelangRepo.find.mockResolvedValue([
+        expiredWithBid,
+        expiredNoBid,
+        stillActive,
+      ]);
+      bidRepo.count
+        .mockResolvedValueOnce(2)
+        .mockResolvedValueOnce(0);
+
+      const summary = await service.closeExpiredLelangs();
+      expect(summary).toEqual({ closed: 1, tidak_laku: 1 });
+      expect(expiredWithBid.status).toBe('CLOSED');
+      expect(expiredNoBid.status).toBe('TIDAK_LAKU');
+      expect(stillActive.status).toBe('ACTIVE');
+      expect(lelangRepo.save).toHaveBeenCalledTimes(2);
     });
   });
 });
