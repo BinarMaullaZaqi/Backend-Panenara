@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs';
+import { extname, resolve, sep } from 'node:path';
 import {
   BadRequestException,
   ForbiddenException,
@@ -14,6 +16,7 @@ import { Bid } from '../database/entities/bid.entity.js';
 import { Lelang } from '../database/entities/lelang.entity.js';
 import { Users } from '../database/entities/users.entity.js';
 import { AiService, type UploadedImageFile } from '../ai/ai.service.js';
+import { saveUploadedImage } from '../common/save-uploaded-image.js';
 import { isFruitSupportedByModel } from '../common/supported-fruits.js';
 import { CreateLelangDto } from './dto/create-lelang.dto.js';
 
@@ -163,6 +166,8 @@ export class LelangService implements OnModuleInit, OnModuleDestroy {
       }
     }
 
+    const fotoPath = file ? await saveUploadedImage(file, 'lelang') : null;
+
     const row = this.lelangRepo.create({
       petani: { id: petaniId } as Users,
       komoditas,
@@ -173,6 +178,7 @@ export class LelangService implements OnModuleInit, OnModuleDestroy {
       predicted_price: predictedPrice,
       durasi_jam: Number(dto.durasi_jam),
       status: 'ACTIVE',
+      foto_path: fotoPath,
       is_outside_model: isOutsideModel,
       sumber_grade: sumberGrade,
     });
@@ -189,6 +195,7 @@ export class LelangService implements OnModuleInit, OnModuleDestroy {
       predicted_price: saved.predicted_price,
       durasi_jam: saved.durasi_jam,
       status: saved.status,
+      foto_path: saved.foto_path,
       is_outside_model: saved.is_outside_model,
       sumber_grade: saved.sumber_grade,
       grade_label:
@@ -236,6 +243,36 @@ export class LelangService implements OnModuleInit, OnModuleDestroy {
       throw new NotFoundException('Lelang tidak ditemukan.');
     }
     return lelang;
+  }
+
+  async getFotoFileInfo(
+    id: string,
+  ): Promise<{ absolutePath: string; contentType: string }> {
+    const lelang = await this.lelangRepo.findOne({ where: { id } });
+    if (!lelang || !lelang.foto_path) {
+      throw new NotFoundException('Foto lelang tidak ditemukan.');
+    }
+
+    const uploadsRoot = resolve(process.cwd(), 'uploads', 'lelang');
+    const absolutePath = resolve(process.cwd(), lelang.foto_path);
+    if (!absolutePath.startsWith(`${uploadsRoot}${sep}`)) {
+      throw new ForbiddenException('Akses path foto tidak diizinkan.');
+    }
+    if (!existsSync(absolutePath)) {
+      throw new NotFoundException('Berkas foto lelang tidak ditemukan.');
+    }
+
+    const ext = extname(absolutePath).toLowerCase();
+    const mimeMap: Record<string, string> = {
+      '.jpg': 'image/jpeg',
+      '.jpeg': 'image/jpeg',
+      '.png': 'image/png',
+      '.webp': 'image/webp',
+    };
+    return {
+      absolutePath,
+      contentType: mimeMap[ext] ?? 'application/octet-stream',
+    };
   }
 
   async findByPetani(petaniId: string) {

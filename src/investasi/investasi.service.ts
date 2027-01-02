@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
-import { extname, join } from 'node:path';
+import { join } from 'node:path';
 import {
   BadRequestException,
   ForbiddenException,
@@ -29,6 +29,40 @@ const PUBLIC_PETANI_SELECT = {
   rating_count: true,
   credit_score: true,
 } as const;
+
+function detectTransferProofExtension(buffer: Buffer): string | null {
+  if (
+    buffer.length >= 3 &&
+    buffer[0] === 0xff &&
+    buffer[1] === 0xd8 &&
+    buffer[2] === 0xff
+  ) {
+    return '.jpg';
+  }
+  if (
+    buffer.length >= 8 &&
+    buffer[0] === 0x89 &&
+    buffer[1] === 0x50 &&
+    buffer[2] === 0x4e &&
+    buffer[3] === 0x47
+  ) {
+    return '.png';
+  }
+  if (
+    buffer.length >= 12 &&
+    buffer.subarray(0, 4).toString('ascii') === 'RIFF' &&
+    buffer.subarray(8, 12).toString('ascii') === 'WEBP'
+  ) {
+    return '.webp';
+  }
+  if (
+    buffer.length >= 5 &&
+    buffer.subarray(0, 5).toString('ascii') === '%PDF-'
+  ) {
+    return '.pdf';
+  }
+  return null;
+}
 
 function computeRabItems(
   items: RabItemDto[] | undefined,
@@ -233,6 +267,16 @@ export class InvestasiService {
         'Investasi harus memiliki minimal 1 item RAB dengan total lebih dari 0 sebelum dipublikasikan.',
       );
     }
+    if (
+      investasi.bagi_hasil_persen === null ||
+      investasi.bagi_hasil_persen === undefined ||
+      Number(investasi.bagi_hasil_persen) <= 0 ||
+      Number(investasi.bagi_hasil_persen) > 100
+    ) {
+      throw new BadRequestException(
+        'Persentase bagi hasil (bagi_hasil_persen) wajib diisi antara 1 hingga 100 sebelum dipublikasikan.',
+      );
+    }
 
     investasi.status = 'OPEN';
     const saved = await this.investasiRepo.save(investasi);
@@ -361,7 +405,13 @@ export class InvestasiService {
       );
     }
 
-    const ext = extname(file.originalname || '').toLowerCase() || '.jpg';
+    const ext = detectTransferProofExtension(file.buffer);
+    if (!ext) {
+      throw new BadRequestException(
+        'Format bukti transfer harus berupa JPG, PNG, WebP, atau PDF.',
+      );
+    }
+
     const filename = `${randomUUID()}${ext}`;
     const targetDir = join(process.cwd(), 'uploads', 'investasi-bukti');
     await mkdir(targetDir, { recursive: true });
@@ -407,6 +457,25 @@ export class InvestasiService {
         pendanaan.status = 'DIBATALKAN';
         const savedPendanaan = await manager.save(InvestasiPendanaan, pendanaan);
         return { pendanaan: savedPendanaan, investasi };
+      }
+
+      if (investasi.status !== 'OPEN') {
+        throw new BadRequestException(
+          'Pendanaan hanya dapat disetujui untuk investasi berstatus OPEN.',
+        );
+      }
+
+      const sisaTarget = Math.max(
+        0,
+        Math.round(
+          (Number(investasi.total_rab) - Number(investasi.dana_terkumpul)) *
+            100,
+        ) / 100,
+      );
+      if (Number(pendanaan.nominal) > sisaTarget) {
+        throw new BadRequestException(
+          `Nominal pendanaan (${pendanaan.nominal}) melebihi sisa target (${sisaTarget}).`,
+        );
       }
 
       pendanaan.status = 'TERVERIFIKASI';
@@ -458,11 +527,15 @@ export class InvestasiService {
         0,
       );
       const totalHasil = Number(dto.total_hasil_panen);
-      const bagiHasilPersen =
-        investasi.bagi_hasil_persen !== null &&
-        investasi.bagi_hasil_persen !== undefined
-          ? Number(investasi.bagi_hasil_persen)
-          : 100;
+      if (
+        investasi.bagi_hasil_persen === null ||
+        investasi.bagi_hasil_persen === undefined
+      ) {
+        throw new BadRequestException(
+          'Persentase bagi hasil investasi belum ditentukan.',
+        );
+      }
+      const bagiHasilPersen = Number(investasi.bagi_hasil_persen);
       const poolInvestor =
         Math.round(totalHasil * (bagiHasilPersen / 100) * 100) / 100;
 

@@ -3,6 +3,10 @@ import { ForbiddenException } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 import type { Repository } from 'typeorm';
 
+vi.mock('../common/save-uploaded-image.js', () => ({
+  saveUploadedImage: vi.fn(async () => 'uploads/lelang/mock-draft.jpg'),
+}));
+
 import { AgentService } from './agent.service.js';
 import type { AiService, UploadedImageFile } from '../ai/ai.service.js';
 import type { AgentLog } from '../database/entities/agent-log.entity.js';
@@ -101,7 +105,7 @@ describe('AgentService', () => {
     usersRepo.findOne.mockResolvedValue({ id: '1', role: 'petani' });
     aiService.classifyFruit.mockResolvedValue({
       success: true,
-      fruit: 'mangga',
+      fruit: 'apel',
       grade: 'good',
       confidence: 0.92,
       price_multiplier: 1,
@@ -134,6 +138,25 @@ describe('AgentService', () => {
     expect(res.status).toBe('DRAFT_CREATED');
     expect(res.draft?.grade).toBe('BAD');
     expect(res.draft?.status).toBe('DRAFT');
+    expect(res.draft?.foto_path).toBe('uploads/lelang/mock-draft.jpg');
+  });
+
+  it('copies foto_path when publishing lot_draft to lelang', async () => {
+    lotDraftRepo.findOne.mockResolvedValue({
+      id: '12',
+      petani_id: '1',
+      komoditas: 'Jeruk',
+      jumlah_kg: 50,
+      harga_awal: 300000,
+      grade: 'BAD',
+      confidence_score: 0.85,
+      durasi_jam: 24,
+      foto_path: 'uploads/lelang/mock-draft.jpg',
+      status: 'DRAFT',
+    });
+
+    const res = await service.publishLotDraft('12', '1');
+    expect(res.lelang.foto_path).toBe('uploads/lelang/mock-draft.jpg');
   });
 
   it('generates RAB items and saves DRAFT investasi for Buka Investasi page', async () => {
@@ -184,5 +207,26 @@ describe('AgentService', () => {
     expect(res.draft?.is_outside_model).toBe(true);
     expect(res.draft?.sumber_grade).toBe('AGENT_RECOMMENDATION');
     expect(res.draft?.confidence_score).toBeNull();
+  });
+
+  it('treats mangga as outside-model in runLotAgent', async () => {
+    usersRepo.findOne.mockResolvedValue({ id: '1', role: 'petani' });
+
+    const res = await service.runLotAgent(
+      '1',
+      {
+        komoditas: 'Mangga',
+        jumlah_kg: 20,
+        harga_awal: 75000,
+        durasi_jam: 12,
+        grade: 'GOOD',
+      },
+      undefined,
+    );
+
+    expect(aiService.classifyFruit).not.toHaveBeenCalled();
+    expect(res.status).toBe('DRAFT_CREATED');
+    expect(res.draft?.is_outside_model).toBe(true);
+    expect(res.draft?.sumber_grade).toBe('MANUAL_PETANI');
   });
 });

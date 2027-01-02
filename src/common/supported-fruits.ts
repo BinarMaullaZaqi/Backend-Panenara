@@ -6,8 +6,6 @@ const SUPPORTED_FRUIT_KEYWORDS = [
   'jeruk',
   'orange',
   'lime',
-  'mangga',
-  'mango',
   'jambu',
   'guava',
   'delima',
