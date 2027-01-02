@@ -24,6 +24,8 @@ import { InvestasiPendanaan } from './database/entities/investasi-pendanaan.enti
 import { RabItem } from './database/entities/rab-item.entity.js';
 import { AgentLog } from './database/entities/agent-log.entity.js';
 import { RekberTransaksi } from './database/entities/rekber-transaksi.entity.js';
+import { Rating } from './database/entities/rating.entity.js';
+import { ProgressTanam } from './database/entities/progress-tanam.entity.js';
 import { AuthModule } from './auth/auth.module.js';
 import { AiModule } from './ai/ai.module.js';
 import { LelangModule } from './lelang/lelang.module.js';
@@ -31,6 +33,8 @@ import { BidModule } from './bid/bid.module.js';
 import { InvestasiModule } from './investasi/investasi.module.js';
 import { AgentModule } from './agent/agent.module.js';
 import { RekberModule } from './rekber/rekber.module.js';
+import { RatingModule } from './rating/rating.module.js';
+import { ProgressTanamModule } from './progress-tanam/progress-tanam.module.js';
 
 @Module({
   imports: [
@@ -69,6 +73,8 @@ import { RekberModule } from './rekber/rekber.module.js';
           RabItem,
           AgentLog,
           RekberTransaksi,
+          Rating,
+          ProgressTanam,
         ],
 
         autoLoadEntities: true,
@@ -90,6 +96,8 @@ import { RekberModule } from './rekber/rekber.module.js';
     InvestasiModule,
     AgentModule,
     RekberModule,
+    RatingModule,
+    ProgressTanamModule,
   ],
 })
 export class AppModule {}
