@@ -10,6 +10,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 
 import { AiService, type UploadedImageFile } from '../ai/ai.service.js';
+import { isFruitSupportedByModel } from '../common/supported-fruits.js';
 import { AgentLog } from '../database/entities/agent-log.entity.js';
 import { Lelang } from '../database/entities/lelang.entity.js';
 import { LotDraft } from '../database/entities/lot-draft.entity.js';
@@ -98,8 +99,29 @@ export class AgentService {
     let confidence: number | null = null;
     let gradeNote: string | null = null;
     let detectedFruit: string | null = null;
+    let sumberGrade: 'AI_MODEL' | 'AGENT_RECOMMENDATION' | 'MANUAL_PETANI' =
+      'AI_MODEL';
 
-    if (file) {
+    const requestedKomoditas = dto.komoditas?.trim() || null;
+    const isOutsideModel = requestedKomoditas
+      ? !isFruitSupportedByModel(requestedKomoditas)
+      : false;
+
+    if (isOutsideModel) {
+      if (dto.grade) {
+        grade = normalizeLelangGrade(dto.grade);
+        sumberGrade = 'MANUAL_PETANI';
+        gradeNote =
+          'Penilaian sendiri oleh petani (komoditas di luar 6 buah model AI).';
+      } else if (dto.deskripsi_kondisi?.trim()) {
+        const desc = dto.deskripsi_kondisi.toLowerCase();
+        const looksBad = /busuk|memar|rusak|cacat|kecil|kusam|layu/.test(desc);
+        grade = looksBad ? 'BAD' : 'GOOD';
+        sumberGrade = 'AGENT_RECOMMENDATION';
+        gradeNote =
+          'Rekomendasi agen dari deskripsi petani (perkiraan penilaian sendiri, bukan hasil AI).';
+      }
+    } else if (file) {
       const ai = await this.aiService.classifyFruit(file);
       grade = normalizeLelangGrade(ai.grade, ai.quality);
       confidence = ai.confidence ?? 0;
@@ -117,9 +139,15 @@ export class AgentService {
       });
     }
 
-    const komoditas = dto.komoditas?.trim() || detectedFruit || null;
+    const komoditas = requestedKomoditas || detectedFruit || null;
     const missingFields: string[] = [];
-    if (!grade) missingFields.push('foto hasil panen untuk penilaian mutu');
+    if (!grade) {
+      missingFields.push(
+        isOutsideModel
+          ? 'grade (GOOD/BAD) atau deskripsi_kondisi buah (penilaian sendiri)'
+          : 'foto hasil panen untuk penilaian mutu',
+      );
+    }
     if (!komoditas) missingFields.push('nama komoditas');
     if (!dto.jumlah_kg) missingFields.push('jumlah_kg (berat dalam kg)');
     if (!dto.harga_awal) missingFields.push('harga_awal (Rp)');
@@ -168,6 +196,8 @@ export class AgentService {
         confidence_score: confidence,
         durasi_jam: Number(dto.durasi_jam),
         catatan_ai: gradeNote,
+        is_outside_model: isOutsideModel,
+        sumber_grade: sumberGrade,
         status: 'DRAFT',
       }),
     );
@@ -246,9 +276,11 @@ export class AgentService {
         jumlah_kg: Number(draft.jumlah_kg),
         harga_awal: Number(draft.harga_awal),
         grade: draft.grade,
-        confidence_score: draft.confidence_score ?? 0,
+        confidence_score: draft.confidence_score ?? null,
         predicted_price: null,
         durasi_jam: Number(draft.durasi_jam),
+        is_outside_model: draft.is_outside_model ?? false,
+        sumber_grade: draft.sumber_grade ?? 'AI_MODEL',
         status: 'ACTIVE',
       }),
     );

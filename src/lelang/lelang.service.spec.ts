@@ -123,7 +123,39 @@ describe('LelangService', () => {
       expect(result.komoditas).toBe('Mangga');
       expect(result.status).toBe('ACTIVE');
       expect(result.predicted_price).toBe(55000);
+      expect(result.is_outside_model).toBe(false);
+      expect(result.sumber_grade).toBe('AI_MODEL');
       expect(lelangRepo.save).toHaveBeenCalledTimes(1);
+    });
+
+    it('handles outside-model fruit with manual grade without calling AI classifier', async () => {
+      usersRepo.findOne.mockResolvedValue({ id: '1', role: 'petani' });
+
+      await expect(
+        service.createLelang(
+          '1',
+          { komoditas: 'Durian', jumlah_kg: 15, harga_awal: 80000, durasi_jam: 24 },
+          undefined,
+        ),
+      ).rejects.toThrow(BadRequestException);
+
+      const result = await service.createLelang(
+        '1',
+        {
+          komoditas: 'Durian Montong',
+          jumlah_kg: 15,
+          harga_awal: 80000,
+          durasi_jam: 24,
+          grade: 'GOOD',
+        },
+        undefined,
+      );
+
+      expect(aiService.classifyFruit).not.toHaveBeenCalled();
+      expect(result.is_outside_model).toBe(true);
+      expect(result.sumber_grade).toBe('MANUAL_PETANI');
+      expect(result.confidence_score).toBeNull();
+      expect(result.grade).toBe('GOOD');
     });
   });
 
