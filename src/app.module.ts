@@ -20,6 +20,7 @@ import { Lelang } from './database/entities/lelang.entity.js';
 import { Bid } from './database/entities/bid.entity.js';
 import { LotDraft } from './database/entities/lot-draft.entity.js';
 import { Investasi } from './database/entities/investasi.entity.js';
+import { InvestasiPendanaan } from './database/entities/investasi-pendanaan.entity.js';
 import { RabItem } from './database/entities/rab-item.entity.js';
 import { AgentLog } from './database/entities/agent-log.entity.js';
 import { RekberTransaksi } from './database/entities/rekber-transaksi.entity.js';
@@ -64,6 +65,7 @@ import { RekberModule } from './rekber/rekber.module.js';
           Bid,
           LotDraft,
           Investasi,
+          InvestasiPendanaan,
           RabItem,
           AgentLog,
           RekberTransaksi,

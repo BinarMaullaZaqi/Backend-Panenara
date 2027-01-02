@@ -7,6 +7,7 @@ import type { DataSource, Repository } from 'typeorm';
 
 import { InvestasiService } from './investasi.service.js';
 import type { Investasi } from '../database/entities/investasi.entity.js';
+import type { InvestasiPendanaan } from '../database/entities/investasi-pendanaan.entity.js';
 import type { Users } from '../database/entities/users.entity.js';
 
 describe('InvestasiService', () => {
@@ -14,6 +15,12 @@ describe('InvestasiService', () => {
     find: ReturnType<typeof vi.fn>;
     findOne: ReturnType<typeof vi.fn>;
     save: ReturnType<typeof vi.fn>;
+  };
+  let pendanaanRepo: {
+    create: ReturnType<typeof vi.fn>;
+    save: ReturnType<typeof vi.fn>;
+    find: ReturnType<typeof vi.fn>;
+    findOne: ReturnType<typeof vi.fn>;
   };
   let usersRepo: {
     findOne: ReturnType<typeof vi.fn>;
@@ -35,6 +42,15 @@ describe('InvestasiService', () => {
       find: vi.fn(),
       findOne: vi.fn(),
       save: vi.fn(async (data: unknown) => data),
+    };
+    pendanaanRepo = {
+      create: vi.fn((data: unknown) => data),
+      save: vi.fn(async (data: Record<string, unknown>) => ({
+        id: '90',
+        ...data,
+      })),
+      find: vi.fn(),
+      findOne: vi.fn(),
     };
     usersRepo = {
       findOne: vi.fn(),
@@ -61,6 +77,7 @@ describe('InvestasiService', () => {
       investasiRepo as unknown as Repository<Investasi>,
       usersRepo as unknown as Repository<Users>,
       dataSource as unknown as DataSource,
+      pendanaanRepo as unknown as Repository<InvestasiPendanaan>,
     );
   });
 
@@ -158,5 +175,68 @@ describe('InvestasiService', () => {
     });
     const publicOpen = await service.findOne('51');
     expect(publicOpen.id).toBe('51');
+  });
+
+  it('allows pembeli_investor to fund OPEN investasi and rejects exceeding target', async () => {
+    usersRepo.findOne.mockResolvedValue({ id: '2', role: 'pembeli_investor' });
+    investasiRepo.findOne.mockResolvedValue({
+      id: '50',
+      status: 'OPEN',
+      total_rab: 1000000,
+      dana_terkumpul: 400000,
+    });
+
+    await expect(
+      service.danai('50', '2', { nominal: 700000 }),
+    ).rejects.toThrow(BadRequestException);
+
+    const res = await service.danai('50', '2', { nominal: 500000 });
+    expect(res.status).toBe('MENUNGGU_PEMBAYARAN');
+    expect(res.porsi_persen).toBe(50);
+  });
+
+  it('verifies pendanaan, increments dana_terkumpul, and marks investasi FUNDED when target reached', async () => {
+    manager.findOne
+      .mockResolvedValueOnce({
+        id: '90',
+        investasi_id: '50',
+        nominal: 600000,
+        status: 'MENUNGGU_VERIFIKASI',
+      })
+      .mockResolvedValueOnce({
+        id: '50',
+        total_rab: 1000000,
+        dana_terkumpul: 400000,
+        status: 'OPEN',
+      });
+
+    const res = await service.verifikasiPendanaan('90', '99', {
+      disetujui: true,
+    });
+
+    expect(res.pendanaan.status).toBe('TERVERIFIKASI');
+    expect(res.investasi.dana_terkumpul).toBe(1000000);
+    expect(res.investasi.status).toBe('FUNDED');
+  });
+
+  it('settles FUNDED investasi proportionally and marks status CLOSED', async () => {
+    manager.findOne.mockResolvedValueOnce({
+      id: '50',
+      status: 'FUNDED',
+      bagi_hasil_persen: 60,
+    });
+    manager.find.mockResolvedValueOnce([
+      { id: '90', nominal: 600000, status: 'TERVERIFIKASI' },
+      { id: '91', nominal: 400000, status: 'TERVERIFIKASI' },
+    ]);
+
+    const res = await service.settleInvestasi('50', '99', {
+      total_hasil_panen: 2000000,
+    });
+
+    expect(res.pool_investor).toBe(1200000);
+    expect(res.investasi.status).toBe('CLOSED');
+    expect(res.pendanaan_settled[0].nominal_bagi_hasil).toBe(720000);
+    expect(res.pendanaan_settled[1].nominal_bagi_hasil).toBe(480000);
   });
 });

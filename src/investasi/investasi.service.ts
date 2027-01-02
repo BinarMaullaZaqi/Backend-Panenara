@@ -1,3 +1,6 @@
+import { randomUUID } from 'node:crypto';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { extname, join } from 'node:path';
 import {
   BadRequestException,
   ForbiddenException,
@@ -7,11 +10,16 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
 
+import type { UploadedImageFile } from '../ai/ai.service.js';
 import { Investasi } from '../database/entities/investasi.entity.js';
+import { InvestasiPendanaan } from '../database/entities/investasi-pendanaan.entity.js';
 import { RabItem } from '../database/entities/rab-item.entity.js';
 import { Users } from '../database/entities/users.entity.js';
 import { CreateInvestasiDto, type RabItemDto } from './dto/create-investasi.dto.js';
+import { DanaiInvestasiDto } from './dto/danai-investasi.dto.js';
+import { SettleInvestasiDto } from './dto/settle-investasi.dto.js';
 import { UpdateInvestasiDto } from './dto/update-investasi.dto.js';
+import { VerifikasiPendanaanDto } from './dto/verifikasi-pendanaan.dto.js';
 
 const PUBLIC_PETANI_SELECT = {
   id: true,
@@ -55,6 +63,8 @@ export class InvestasiService {
     @InjectRepository(Users)
     private readonly usersRepo: Repository<Users>,
     private readonly dataSource: DataSource,
+    @InjectRepository(InvestasiPendanaan)
+    private readonly pendanaanRepo?: Repository<InvestasiPendanaan>,
   ) {}
 
   async create(petaniId: string, dto: CreateInvestasiDto) {
@@ -232,5 +242,251 @@ export class InvestasiService {
       total_rab: saved.total_rab,
       updated_at: saved.updated_at,
     };
+  }
+
+  async danai(investasiId: string, investorId: string, dto: DanaiInvestasiDto) {
+    const investor = await this.usersRepo.findOne({ where: { id: investorId } });
+    if (!investor) {
+      throw new NotFoundException('Investor tidak ditemukan.');
+    }
+    if (investor.role !== 'pembeli_investor') {
+      throw new ForbiddenException(
+        'Hanya pembeli/investor terverifikasi yang dapat mendanai investasi.',
+      );
+    }
+
+    const investasi = await this.investasiRepo.findOne({
+      where: { id: investasiId },
+    });
+    if (!investasi) {
+      throw new NotFoundException('Data investasi tidak ditemukan.');
+    }
+    if (investasi.status !== 'OPEN') {
+      throw new BadRequestException(
+        'Investasi hanya dapat didanai saat berstatus OPEN.',
+      );
+    }
+
+    const nominal = Number(dto.nominal);
+    const totalRab = Number(investasi.total_rab);
+    const danaTerkumpul = Number(investasi.dana_terkumpul);
+    const sisaTarget = Math.max(0, Math.round((totalRab - danaTerkumpul) * 100) / 100);
+    if (nominal <= 0 || nominal > sisaTarget) {
+      throw new BadRequestException(
+        `Nominal pendanaan harus antara 1 dan sisa target (${sisaTarget}).`,
+      );
+    }
+
+    const porsiPersen =
+      totalRab > 0 ? Math.round((nominal / totalRab) * 10000) / 100 : 0;
+
+    const repo = this.pendanaanRepo;
+    if (!repo) {
+      throw new BadRequestException('Repository pendanaan tidak tersedia.');
+    }
+
+    const pendanaan = repo.create({
+      investasi_id: investasiId,
+      investor_id: investorId,
+      nominal,
+      porsi_persen: porsiPersen,
+      status: 'MENUNGGU_PEMBAYARAN',
+    });
+
+    return repo.save(pendanaan);
+  }
+
+  async findMyPendanaan(investorId: string) {
+    if (!this.pendanaanRepo) return [];
+    return this.pendanaanRepo.find({
+      where: { investor_id: investorId },
+      relations: { investasi: true },
+      order: { created_at: 'DESC' },
+    });
+  }
+
+  async findPendanaanByInvestasi(
+    investasiId: string,
+    requesterId: string,
+    requesterRole?: string,
+  ) {
+    const investasi = await this.investasiRepo.findOne({
+      where: { id: investasiId },
+    });
+    if (!investasi) {
+      throw new NotFoundException('Data investasi tidak ditemukan.');
+    }
+    const isAdmin =
+      requesterRole === 'admin' || requesterRole === 'super_admin';
+    if (!isAdmin && investasi.petani_id !== requesterId) {
+      throw new ForbiddenException(
+        'Anda tidak memiliki izin melihat daftar pendanaan investasi ini.',
+      );
+    }
+    if (!this.pendanaanRepo) return [];
+    return this.pendanaanRepo.find({
+      where: { investasi_id: investasiId },
+      relations: { investor: true },
+      select: { investor: PUBLIC_PETANI_SELECT },
+      order: { created_at: 'DESC' },
+    });
+  }
+
+  async uploadBuktiTransferPendanaan(
+    pendanaanId: string,
+    investorId: string,
+    file: UploadedImageFile | undefined,
+  ) {
+    if (!file || !file.buffer?.length) {
+      throw new BadRequestException('File bukti transfer wajib diunggah.');
+    }
+    if (!this.pendanaanRepo) {
+      throw new BadRequestException('Repository pendanaan tidak tersedia.');
+    }
+
+    const pendanaan = await this.pendanaanRepo.findOne({
+      where: { id: pendanaanId },
+    });
+    if (!pendanaan) {
+      throw new NotFoundException('Data pendanaan tidak ditemukan.');
+    }
+    if (pendanaan.investor_id !== investorId) {
+      throw new ForbiddenException(
+        'Anda tidak memiliki izin mengunggah bukti untuk pendanaan ini.',
+      );
+    }
+    if (pendanaan.status !== 'MENUNGGU_PEMBAYARAN') {
+      throw new BadRequestException(
+        'Bukti transfer hanya dapat diunggah saat status MENUNGGU_PEMBAYARAN.',
+      );
+    }
+
+    const ext = extname(file.originalname || '').toLowerCase() || '.jpg';
+    const filename = `${randomUUID()}${ext}`;
+    const targetDir = join(process.cwd(), 'uploads', 'investasi-bukti');
+    await mkdir(targetDir, { recursive: true });
+    await writeFile(join(targetDir, filename), file.buffer);
+
+    pendanaan.bukti_transfer_path = `uploads/investasi-bukti/${filename}`;
+    pendanaan.status = 'MENUNGGU_VERIFIKASI';
+    return this.pendanaanRepo.save(pendanaan);
+  }
+
+  async verifikasiPendanaan(
+    pendanaanId: string,
+    adminId: string,
+    dto: VerifikasiPendanaanDto,
+  ) {
+    return this.dataSource.transaction(async (manager) => {
+      const pendanaan = await manager.findOne(InvestasiPendanaan, {
+        where: { id: pendanaanId },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!pendanaan) {
+        throw new NotFoundException('Data pendanaan tidak ditemukan.');
+      }
+      if (pendanaan.status !== 'MENUNGGU_VERIFIKASI') {
+        throw new BadRequestException(
+          'Pendanaan hanya dapat diverifikasi saat status MENUNGGU_VERIFIKASI.',
+        );
+      }
+
+      const investasi = await manager.findOne(Investasi, {
+        where: { id: pendanaan.investasi_id },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!investasi) {
+        throw new NotFoundException('Data investasi tidak ditemukan.');
+      }
+
+      pendanaan.verified_by = adminId;
+      pendanaan.verified_at = new Date();
+      pendanaan.catatan_admin = dto.catatan_admin?.trim() ?? null;
+
+      if (!dto.disetujui) {
+        pendanaan.status = 'DIBATALKAN';
+        const savedPendanaan = await manager.save(InvestasiPendanaan, pendanaan);
+        return { pendanaan: savedPendanaan, investasi };
+      }
+
+      pendanaan.status = 'TERVERIFIKASI';
+      const newDana =
+        Math.round(
+          (Number(investasi.dana_terkumpul) + Number(pendanaan.nominal)) * 100,
+        ) / 100;
+      investasi.dana_terkumpul = newDana;
+      if (newDana >= Number(investasi.total_rab)) {
+        investasi.status = 'FUNDED';
+      }
+
+      const savedPendanaan = await manager.save(InvestasiPendanaan, pendanaan);
+      const savedInvestasi = await manager.save(Investasi, investasi);
+      return { pendanaan: savedPendanaan, investasi: savedInvestasi };
+    });
+  }
+
+  async settleInvestasi(
+    investasiId: string,
+    adminId: string,
+    dto: SettleInvestasiDto,
+  ) {
+    return this.dataSource.transaction(async (manager) => {
+      const investasi = await manager.findOne(Investasi, {
+        where: { id: investasiId },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!investasi) {
+        throw new NotFoundException('Data investasi tidak ditemukan.');
+      }
+      if (investasi.status !== 'FUNDED') {
+        throw new BadRequestException(
+          'Hanya investasi berstatus FUNDED yang dapat di-settle.',
+        );
+      }
+
+      const pendanaans = await manager.find(InvestasiPendanaan, {
+        where: { investasi_id: investasiId, status: 'TERVERIFIKASI' },
+      });
+      if (pendanaans.length === 0) {
+        throw new BadRequestException(
+          'Tidak ada pendanaan terverifikasi untuk di-settle.',
+        );
+      }
+
+      const totalDana = pendanaans.reduce(
+        (sum, p) => sum + Number(p.nominal),
+        0,
+      );
+      const totalHasil = Number(dto.total_hasil_panen);
+      const bagiHasilPersen =
+        investasi.bagi_hasil_persen !== null &&
+        investasi.bagi_hasil_persen !== undefined
+          ? Number(investasi.bagi_hasil_persen)
+          : 100;
+      const poolInvestor =
+        Math.round(totalHasil * (bagiHasilPersen / 100) * 100) / 100;
+
+      const settledAt = new Date();
+      for (const p of pendanaans) {
+        const share = totalDana > 0 ? Number(p.nominal) / totalDana : 0;
+        p.nominal_bagi_hasil = Math.round(poolInvestor * share * 100) / 100;
+        p.status = 'SETTLED';
+        p.settled_by = adminId;
+        p.settled_at = settledAt;
+        if (dto.catatan_admin) {
+          p.catatan_admin = dto.catatan_admin.trim();
+        }
+      }
+
+      const savedPendanaans = await manager.save(InvestasiPendanaan, pendanaans);
+      investasi.status = 'CLOSED';
+      const savedInvestasi = await manager.save(Investasi, investasi);
+
+      return {
+        investasi: savedInvestasi,
+        pool_investor: poolInvestor,
+        pendanaan_settled: savedPendanaans,
+      };
+    });
   }
 }
